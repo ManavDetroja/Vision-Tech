@@ -2,6 +2,8 @@
 
 **Overall status: INCOMPLETE — external hosting, independent backup and permanent reviewer pending.**
 
+On 23 November 2026, local main, origin/main and the live GitHub main ref matched `9671bc9e4f984addd752b47cc24334c807fe0c5b`. The released source, reports, staging configuration and all ten migrations are committed. The checkout was clean at the start of this review.
+
 | Category | Evidence and disposition |
 | --- | --- |
 | A — Verified on staging | Real disposable role logins, product create/edit/publish/archive/restore, private uploads and previews, image replacement, independent synthetic review, audited withdrawal, denial, catalogue integrity and cleanup. API ingress was local; Supabase Auth, database and Storage were hosted. |
@@ -13,8 +15,12 @@
 
 ## Consolidated owner decision
 
-1. **Host and source release.** Confirm the Render workspace, region and spending cap for one always-on instance. Choose an approved source handoff for the unpushed changes. Supply the staging HTTPS origin or authorize the provider-assigned staging origin. Set staging secrets in the host manager.
-2. **Backup and recovery.** Approve a private B2 region/bucket/prefix or specify the existing equivalent. Nominate the recovery-key custodian and backup operator. Confirm 30 daily recovery points and monthly recovery drills, select a protected worker/scratch mount, and set the alert destination. Store credentials out of band.
-3. **Independent people.** Nominate an authorized staging product manager and a different active SUPER_ADMIN reviewer. Authorize supervised account setup for those identities. No real contact data or licence grant is assumed.
+Use the [final owner configuration plan](PROMPT_11_FINAL_OWNER_CONFIGURATION_PLAN.md) for the single decision list, region and cost estimates, environment variable names, role assignments and external acceptance checks. GitHub source handoff is complete. The remaining blockers are approval and configuration of the Render service, a verified B2 recovery through the independent custodian, and assignment of the permanent manager and reviewer.
 
 After provisioning, test through the public staging HTTPS boundary and restore from the independent account with the custodian. Enable normal hosted editor access only after those checks pass. There is no pending migration. [Implementation](PRODUCT_MANAGEMENT_FINAL_IMPLEMENTATION_REPORT.md) · [Test results](PRODUCT_MANAGEMENT_FINAL_TEST_REPORT.md) · [Hosting](PRODUCT_IMAGE_HOSTING_FINAL_REPORT.md) · [Backup](PRODUCT_IMAGE_BACKUP_FINAL_REPORT.md) · [Rights workflow](PRODUCT_RIGHTS_APPROVAL_WORKFLOW.md)
+
+## Current checkpoint on 23 November 2026
+
+**PARTIALLY COMPLETE.** Fresh checks passed for 48 Node tests, all 19 staging catalogue payloads and placeholders, 42 original archive hashes and a local restic restore with two negative integrity checks. Previously passed browser and disposable database workflows retain their original test dates and scope. Hosted Render ingress, independent B2 recovery, scheduled alerts and permanent role assignments remain open.
+
+The latest pushed docs commit triggered Vercel and GitHub Pages. The Vercel Production environment and active branch controls remain unverified. Documentation updates are held locally while the owner reviews both publishing paths. The owner requested preparation only for one Singapore instance with a proposed US$10/month maximum. The [single approval sheet](PROMPT_11_FINAL_OWNER_CONFIGURATION_PLAN.md) records the read-only evidence, billing limits, proposed US West B2 arrangement and minimum permissions for each of the five responsibilities.
