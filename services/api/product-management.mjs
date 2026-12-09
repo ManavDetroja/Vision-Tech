@@ -1,5 +1,6 @@
 import { fileURLToPath } from 'node:url';
-import { spawn } from 'node:child_process';
+import { execFile } from 'node:child_process';
+import { existsSync } from 'node:fs';
 import { categories } from '../../js/data/categories.js';
 import { registerPhoto, reviewPhoto, servePhoto, validMediaId } from './product-media.mjs';
 import { HttpError, readJson, reply } from './http.mjs';
@@ -14,14 +15,37 @@ function modelCode(value){
   if(typeof value!=='string'||!/^[A-Z0-9][A-Z0-9-]{0,99}$/.test(value)||excluded.has(value)) invalid('Choose an eligible exact model code.');
   return value;
 }
-function decodePhoto(bytes,format){
-  return new Promise((resolve,reject)=>{
-    const child=spawn(process.env.VISIONTECH_PYTHON || 'python',['-I',fileURLToPath(new URL('./product-photo.py',import.meta.url)),format],{stdio:['pipe','pipe','ignore'],windowsHide:true,timeout:12000});
-    const chunks=[];
-    child.stdout.on('data',chunk=>chunks.push(chunk));
-    child.on('error',()=>reject(new HttpError(503,'UNAVAILABLE','Image processor unavailable.')));
-    child.stdin.on('error',()=>{});
-    child.on('close',code=>code===0?resolve(Buffer.concat(chunks)):reject(new HttpError(422,'VALIDATION_ERROR','Unable to decode this photograph.')));
+const localPython = fileURLToPath(new URL(
+  process.platform === 'win32' ? '../../.venv/Scripts/python.exe' : '../../.venv/bin/python', import.meta.url));
+const photoScript = fileURLToPath(new URL('./product-photo.py', import.meta.url));
+const processorUnavailable = () => new HttpError(503, 'UNAVAILABLE',
+  'The image processor is unavailable. Ask the administrator to check Python and Pillow on the API host.');
+
+function decodePhoto(bytes, format) {
+  const python = process.env.VISIONTECH_PYTHON ||
+    (process.env.NODE_ENV !== 'production' && existsSync(localPython) ? localPython :
+      process.platform === 'win32' ? 'python' : 'python3');
+  return new Promise((resolve, reject) => {
+    const child = execFile(python, ['-I', photoScript, format], {
+      encoding: 'buffer', timeout: 12000, maxBuffer: 8388608 + 8, windowsHide: true
+    }, (err, output) => {
+      if (err) {
+        const reason = {
+          65: 'The file is damaged, incomplete, or not a JPEG, PNG or WebP. Export a fresh photograph.',
+          66: 'The file contents do not match the selected image type. Export a JPEG, PNG or WebP.',
+          67: 'The photograph exceeds 12 megapixels. Reduce its dimensions and try again.',
+          68: 'Choose a single-frame photograph. Animated images are unsupported.'
+        }[err.code];
+        return reject(reason ? new HttpError(422, 'VALIDATION_ERROR', reason) : processorUnavailable());
+      }
+      if (output.length < 12 || output.readUInt16BE(8) !== 0xffd8 ||
+          output.readUInt16BE(output.length - 2) !== 0xffd9) return reject(processorUnavailable());
+      const width = output.readUInt32BE(0), height = output.readUInt32BE(4);
+      if (!width || width > 1800 || !height || height > 1800) return reject(processorUnavailable());
+      resolve({ image: output.subarray(8), width, height });
+    });
+    // The process callback classifies startup failures even if stdin closes early.
+    child.stdin.on('error', () => {});
     child.stdin.end(bytes);
   });
 }
@@ -29,12 +53,15 @@ async function upload(req,res,actor){
   const b=await readJson(req,5700000);
   const model=modelCode(b.model);
   const formats={'image/jpeg':'JPEG','image/png':'PNG','image/webp':'WEBP'};
-  if(!Object.hasOwn(formats,b.type)||b.pendingReview!==true||typeof b.bytes!=='string'||!/^([A-Za-z0-9+/]+={0,2})$/.test(b.bytes)) invalid('Submit a supported exact-model image for independent review.');
+  if(typeof b.type !== 'string' || !Object.hasOwn(formats,b.type))
+    throw new HttpError(415,'UNSUPPORTED_MEDIA_TYPE','Upload a JPEG, PNG or WebP photograph.');
+  if(b.pendingReview!==true) invalid('Confirm the exact model and submit the photograph for private review.');
+  if(typeof b.bytes!=='string'||!b.bytes.length) invalid('The photograph is empty.');
+  if(b.bytes.length>4*Math.ceil(4194304/3)) invalid('Maximum upload is 4 MiB.');
   const bytes=Buffer.from(b.bytes,'base64');
+  if(bytes.toString('base64')!==b.bytes) invalid('The uploaded image data is incomplete or incorrectly encoded.');
   if(!bytes.length||bytes.length>4194304) invalid('Maximum upload is 4 MiB.');
-  const decoded=await decodePhoto(bytes,formats[b.type]);
-  const width=decoded.readUInt32BE(0), height=decoded.readUInt32BE(4);
-  const image=decoded.subarray(8);
+  const {image,width,height}=await decodePhoto(bytes,formats[b.type]);
   const asset=await registerPhoto(model,bytes,b.type,image,width,height,actor.user.id);
   reply(res,201,{asset});
 }

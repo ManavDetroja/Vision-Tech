@@ -5,7 +5,8 @@ import { dashboardMarkup } from './dashboard.js';
 import { renderStaff } from './staff.js';
 import { bindPasswordControls } from './password-controls.js';
 import { ADMIN_API_BASE_URL } from '../data/admin-config.js';
-import { productImageMarkup } from '../components/product-image.js';
+import { bindProductImageFallbacks } from '../components/product-image.js';
+import { initializeThemeToggle } from '../features/theme.js';
 
 const base = ADMIN_API_BASE_URL.replace(/\/+$/, '');
 const page = document.body.dataset.adminPage;
@@ -17,9 +18,13 @@ const toast = (message, error = false) => { const n = document.querySelector('#a
 
 async function api(path, options = {}) {
   const response = await fetch(`${base}${path}`, { credentials: 'include', signal: AbortSignal.timeout(15000), redirect: 'error', ...options, headers: { ...(options.body ? { 'Content-Type': 'application/json' } : {}), ...(options.headers || {}) } });
-  const data = await response.json().catch(() => ({}));
-  if (response.status === 401 && page !== 'login') { if (app) app.replaceChildren(); location.replace('index.html?expired=1'); }
-  if (!response.ok) { const error = new Error(data.error || `Request failed (${response.status}).`); error.status = response.status; throw error; }
+  const data = await response.json().catch(() => null);
+  if (page !== 'login' && (response.status === 401 || (response.status === 403 && data?.code === 'ACCOUNT_DISABLED'))) {
+    app?.replaceChildren();
+    location.replace(response.status === 401 ? 'index.html?expired=1' : 'index.html?disabled=1');
+  }
+  if (!response.ok) { const error = new Error(data?.error || `Request failed (${response.status}).`); error.status = response.status; throw error; }
+  if (!data || typeof data !== 'object' || Array.isArray(data)) throw new Error('The admin API returned an unexpected response. Check the API address and retry.');
   return data;
 }
 const json = (data) => JSON.stringify(data);
@@ -68,7 +73,8 @@ function visibleNavigation(profile) {
 }
 function shell(profile) {
   const navigation = visibleNavigation(profile).map(([key, label, href]) => `<a href="${href}" ${page === key || (page === 'enquiry-details' && key === 'enquiries') ? 'aria-current="page"' : ''}>${label}</a>`).join('');
-  app.innerHTML = `<header class="admin-topbar"><a class="wordmark" href="../index.html"><img class="brand-logo" src="../assets/images/logo/visiontech-vt-logo.png" width="44" height="36" alt=""><span class="brand-name">VisionTech <small>Solutions™</small></span></a><div class="admin-user"><a class="admin-bell" href="notifications.html" aria-label="Notifications"><span aria-hidden="true">&#128276;</span> Notifications <span id="unread-count" class="admin-badge" hidden>0</span></a><span>${esc(profile.full_name || profile.notification_email || 'Admin')} · ${esc(profile.role)}</span><button class="button button-outline" data-action="logout">Sign out</button></div></header><div class="admin-layout"><aside class="admin-sidebar" aria-label="Admin navigation">${navigation}<a href="../index.html">View website</a></aside><main id="admin-main" class="admin-content"><div id="admin-toast" class="admin-toast" role="status" hidden></div><div id="admin-view"><p class="admin-loading" role="status">Loading secure admin data…</p></div></main></div>`;
+  app.innerHTML = `<header class="admin-topbar"><a class="wordmark" href="../index.html"><img class="brand-logo" src="../assets/images/logo/visiontech-vt-logo.png" width="44" height="36" alt=""><span class="brand-name">VisionTech <small>Solutions™</small></span></a><div class="admin-user"><a class="admin-bell" href="notifications.html" aria-label="Notifications"><span aria-hidden="true">&#128276;</span> Notifications <span id="unread-count" class="admin-badge" hidden>0</span></a><span>${esc(profile.full_name || profile.notification_email || 'Admin')} · ${esc(profile.role)}</span><button class="theme-toggle admin-theme-toggle" type="button" data-theme-toggle aria-pressed="false" aria-label="Switch to dark theme" title="Switch to dark theme"><span aria-hidden="true" data-theme-icon>☾</span></button><button class="button button-outline" data-action="logout">Sign out</button></div></header><div class="admin-layout"><aside class="admin-sidebar" aria-label="Admin navigation">${navigation}<a href="../index.html">View website</a></aside><main id="admin-main" class="admin-content"><div id="admin-toast" class="admin-toast" role="status" hidden></div><div id="admin-view"><p class="admin-loading" role="status">Loading secure admin data…</p></div></main></div>`;
+  initializeThemeToggle(app.querySelector('.admin-topbar'));
   app.querySelector('[data-action="logout"]').addEventListener('click', async (event) => {
     const button = event.currentTarget; button.disabled = true; button.textContent = 'Signing out…';
     try { await api('/api/auth/logout', { method: 'POST' }); location.replace('index.html'); }
@@ -90,7 +96,33 @@ async function renderDashboard() {
 }
 async function renderGeneric() {
   const view = document.querySelector('#admin-view');
-  if (page === 'product-images') { const data = await api('/api/admin/products'); view.innerHTML = `${heading('Product image review', 'Image candidates remain private until exact-model identity and reuse permission are approved.')}<p class="admin-muted">Preview is shown only for images already verified, permitted and stored locally. Candidate source links open the original product page for review. This screen does not download or publish candidates.</p><label class="admin-search">Search model <input id="image-search" type="search" placeholder="Filter models"></label><div class="admin-image-grid">${data.products.map((p) => { const record = { ...p.record, model: p.model }; const status = record.imageVerificationStatus || 'NOT_REVIEWED'; const rawSource = record.image?.sourcePageUrl || ''; const candidate = /^https:\/\/cpplusworld\.com\//i.test(rawSource) ? rawSource : ''; return `<article class="admin-card admin-image-card" data-image-card data-search="${esc(`${p.model} ${p.category_id}`.toLowerCase())}"><div class="admin-image-preview">${productImageMarkup(record, { fallback: 'No approved local preview', assetPrefix: '../' })}</div><div><h2>${esc(p.model)}</h2><p>${esc(record.name || 'Name not yet verified')} · ${esc(p.category_id)}</p><p><strong>Image status:</strong> ${esc(status)}<br><strong>Reuse permission:</strong> ${esc(record.imagePermissionStatus || record.image?.permissionStatus || 'NOT_ASSESSED')}<br><strong>Model match:</strong> ${record.imageModelMatchVerified === true ? 'Verified' : esc(record.image?.matchStatus || 'Not verified')}</p>${candidate ? `<a href="${esc(candidate)}" target="_blank" rel="noopener noreferrer">Open source product page</a>` : '<span>No exact source page recorded</span>'}</div></article>`; }).join('')}</div>`; view.querySelector('#image-search').addEventListener('input', (e) => { const q=e.target.value.trim().toLowerCase(); view.querySelectorAll('[data-image-card]').forEach((card) => { card.hidden=!card.dataset.search.includes(q); }); }); return; }
+  if (page === 'product-images') {
+    const { products, assets } = await api('/api/admin/products');
+    view.innerHTML = heading('Product image review', 'Private media, grouped by model. Manage attachments and rights decisions in Products.') +
+      '<a href="products.html">Manage products and photographs</a><label class="admin-search">Search model or category <input id="image-search" type="search"></label>' +
+      '<div class="admin-image-grid"></div><p role="status" id="image-count"></p>';
+    const search = view.querySelector('#image-search');
+    const render = () => {
+      const query = search.value.trim().toLowerCase();
+      const rows = products.filter(p => (p.model + ' ' + p.category_id).toLowerCase().includes(query));
+      view.querySelector('.admin-image-grid').innerHTML = rows.map(p => {
+        const media = assets.filter(asset => asset.model === p.model);
+        const photos = media.map(asset => '<figure><span class="product-image-frame" data-product-image-frame><img loading="lazy" data-product-image src="' +
+          base + '/api/admin/products/images/' + encodeURIComponent(asset.id) + '" alt="Private photograph of ' + esc(p.model) + '"></span><figcaption>' +
+          (asset.approved ? 'Rights approved' : 'Awaiting rights review') + '</figcaption></figure>').join('');
+        const source = p.record.image?.sourcePageUrl || '';
+        const link = /^https:\/\/cpplusworld\.com\//i.test(source) ? '<a href="' + esc(source) + '" rel="noopener noreferrer" target="_blank">Open source product page</a>' : '';
+        return '<article class="admin-card admin-image-card"><h2>' + esc(p.model) + '</h2><p>' + esc(p.record.name || 'Name not yet verified') +
+          ' · ' + esc(p.category_id) + '</p><p>Model match: ' + esc(p.record.imageModelMatchVerified ? 'Verified' : p.record.image?.matchStatus || 'Not verified') +
+          '</p>' + (photos || '<p>No private photographs registered.</p>') + link + '</article>';
+      }).join('');
+      bindProductImageFallbacks(view);
+      view.querySelector('#image-count').textContent = rows.length ? rows.length + ' matching products.' : 'No matching products.';
+    };
+    search.addEventListener('input', render);
+    render();
+    return;
+  }
   if (page === 'notifications') return renderNotifications({api,view,heading,esc,date,toast});
   if (page === 'activity') {
     const actorId = new URLSearchParams(location.search).get('actor');
@@ -106,7 +138,7 @@ async function renderGeneric() {
 }
 
 async function boot() {
-  if (page === 'login') { renderLogin(); return; }
+  if (page === 'login') { initializeThemeToggle(document); renderLogin(); return; }
   try { const { profile } = await api('/api/auth/session'); currentProfile = profile; shell(profile); }
   catch (error) {
     if (error.status === 401) return;

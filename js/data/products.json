@@ -3798,14 +3798,14 @@
     ],
     "description": "3MP Wi-Fi PT Camera. Lens: 4mm. Infrared: IR Distance of 15 Mtr.",
     "image": {
-      "localPath": "assets/images/products/WiFi_Cameras/PT/CP-E31Q/CP-E21Q_01.png",
+      "localPath": null,
       "sourcePageUrl": "https://cpplusworld.com/cp-e31q",
       "sourceUrl": "https://cpplusworld.com/prodassets/product/small/456a7766-f5f1-4402-ba2e-3a78e482f974.png",
       "sourceHost": "cpplusworld.com",
       "permissionStatus": "PERMISSION_PENDING",
-      "matchStatus": "EXACT_PAGE_AND_IMAGE_ALT",
+      "matchStatus": "IDENTITY_NOT_VERIFIED",
       "retrievalStatus": "NOT_DOWNLOADED",
-      "displayStatus": "LOCAL_FILES_VERIFIED"
+      "displayStatus": "PLACEHOLDER"
     },
     "specifications": {
       "Image Sensor": "1/2.7” 3MP PS CMOS Image Sensor (0.9407 centimeters)",
@@ -3881,10 +3881,8 @@
     "verifiedOn": "2026-11-15",
     "officialName": "3MP Wi-Fi PT Camera",
     "modelNumber": "CP-E31Q",
-    "imagePath": "assets/images/products/WiFi_Cameras/PT/CP-E31Q/CP-E21Q_01.png",
-    "galleryPaths": [
-      "assets/images/products/WiFi_Cameras/PT/CP-E31Q/CP-E21Q_01.png"
-    ],
+    "imagePath": null,
+    "galleryPaths": [],
     "datasheetPath": null,
     "datasheetSourceUrl": "https://cpplusworld.com/prodassets/datasheet/CP-E31Q.pdf",
     "officialSourceUrls": {
@@ -3945,8 +3943,8 @@
       ],
       "scope": "Only individually sourced, non-conflicting facts; missing fields remain unavailable."
     },
-    "imageVerificationStatus": "VERIFIED",
-    "imageModelMatchVerified": true,
+    "imageVerificationStatus": "IDENTITY_NOT_VERIFIED",
+    "imageModelMatchVerified": false,
     "imageDirectory": "wifi-cameras",
     "suppliedInformation": {
       "resolutionMp": 3,
@@ -4148,18 +4146,8 @@
         "reason": "Manufacturer lists mixed management/product certificates; omitted from retailer claims pending scope review."
       }
     ],
-    "imageAssets": [
-      {
-        "path": "assets/images/products/WiFi_Cameras/PT/CP-E31Q/CP-E21Q_01.png",
-        "originalPath": "assets/images/products/WiFi_Cameras/PT/CP-E31Q/CP-E21Q_01.png",
-        "width": 400,
-        "height": 520,
-        "transparent": true,
-        "sourceUrl": "https://cpplusworld.com/prodassets/product/small/456a7766-f5f1-4402-ba2e-3a78e482f974.png",
-        "mapping": "EXACT_PAGE_DUPLICATE_HASH"
-      }
-    ],
-    "imageDisplayApproval": "OWNER_DIRECTED_RIGHTS_UNCONFIRMED",
+    "imageAssets": [],
+    "imageDisplayApproval": "PENDING_VERIFICATION",
     "unavailableSpecifications": [
       "Warranty terms not verified for this exact model."
     ]

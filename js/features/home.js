@@ -1,4 +1,5 @@
 import { categories } from '../data/categories.js';
+import { bindProductImageFallbacks, productImageMarkup } from '../components/product-image.js';
 
 const iconPaths = {
   camera: '<path d="M4 9h3l2-3h6l2 3h3a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2Z"/><circle cx="12" cy="14" r="3.5"/>',
@@ -116,55 +117,46 @@ function createBenefitItem(benefit) {
     </li>`;
 }
 
+// CSS owns the animation. JavaScript only responds to visibility and user preferences.
+export function initializeHeroMotion(stage) {
+  if (!stage || !window.matchMedia || !window.CSS?.supports('transform-style', 'preserve-3d') ||
+      !window.CSS.supports('mask-image', 'linear-gradient(black, transparent)')) return;
+
+  const button = stage.querySelector('.logo-motion-control');
+  const preference = window.matchMedia('(prefers-reduced-motion: reduce)');
+  let pausedByUser = false;
+  let inView = !('IntersectionObserver' in window);
+
+  function sync() {
+    button.hidden = preference.matches;
+    button.dataset.paused = String(pausedByUser);
+    button.setAttribute('aria-label', pausedByUser ? 'Play logo animation' : 'Pause logo animation');
+    stage.dataset.motion = preference.matches || pausedByUser || document.hidden || !inView ? 'paused' : 'running';
+  }
+
+  button.addEventListener('click', () => {
+    pausedByUser = !pausedByUser;
+    sync();
+  });
+  if (preference.addEventListener) preference.addEventListener('change', sync);
+  else preference.addListener(sync);
+  document.addEventListener('visibilitychange', sync);
+  if ('IntersectionObserver' in window) {
+    const observer = new IntersectionObserver(([entry]) => {
+      inView = entry.isIntersecting;
+      sync();
+    });
+    observer.observe(stage);
+  }
+  sync();
+}
+
 export function renderHomePage(target) {
   if (!target) {
     return;
   }
 
   target.innerHTML = `
-    <!-- Commercial hero -->
-    <section class="hero" aria-labelledby="hero-title">
-      <div class="container hero-grid">
-        <div class="hero-copy" data-reveal>
-          <p class="eyebrow">SMART SECURITY. TRUSTED SOLUTIONS.</p>
-          <p class="hero-brand-name">VisionTech Solutions™</p>
-          <h1 id="hero-title">
-            Smart CCTV Solutions for <span>Safer Spaces</span>
-          </h1>
-          <p class="hero-lead">
-            Explore dependable CCTV cameras, professional installation and reliable
-            security system maintenance for homes, businesses and commercial spaces.
-          </p>
-          <div class="hero-actions">
-            <a class="button button-primary" href="products.html">
-              Explore Products <span aria-hidden="true">→</span>
-            </a>
-            <a class="button button-secondary" href="services.html">
-              Discover Our Services
-            </a>
-          </div>
-        </div>
-
-        <div
-          class="hero-visual"
-          data-reveal
-          role="img"
-          aria-label="VisionTech Solutions security technology visual"
-        >
-          <span class="visual-marker visual-marker-one" aria-hidden="true"></span>
-          <span class="visual-marker visual-marker-two" aria-hidden="true"></span>
-          <img
-            class="hero-logo"
-            src="assets/images/logo/visiontech-vt-logo.png"
-            width="1260"
-            height="983"
-            alt=""
-          >
-          <p class="hero-visual-label">SECURITY / INSTALLATION / SUPPORT</p>
-        </div>
-      </div>
-    </section>
-
     <!-- Service overview -->
     <section class="section services-section" aria-labelledby="services-title">
       <div class="container">
@@ -199,6 +191,23 @@ export function renderHomePage(target) {
 
         <div class="category-grid">
           ${categories.map(createCategoryCard).join('')}
+        </div>
+      </div>
+    </section>
+
+    <!-- Featured items are populated only from records explicitly marked featured. -->
+    <section class="section featured-products-section" aria-labelledby="featured-products-title">
+      <div class="container">
+        <div class="section-split" data-reveal>
+          <div class="section-heading">
+            <p class="eyebrow">Product catalogue</p>
+            <h2 id="featured-products-title">Featured products</h2>
+            <p>Selected from the published catalogue.</p>
+          </div>
+          <a class="text-link" href="products.html">Browse all products <span aria-hidden="true">→</span></a>
+        </div>
+        <div id="featured-products" class="featured-product-grid" aria-live="polite">
+          <p class="loading-state">Loading published product selections…</p>
         </div>
       </div>
     </section>
@@ -272,4 +281,37 @@ export function renderHomePage(target) {
         </a>
       </div>
     </section>`;
+
+  renderFeaturedProducts(target);
+}
+
+async function renderFeaturedProducts(root) {
+  const target = root.querySelector('#featured-products');
+  if (!target) return;
+  try {
+    const { products, catalogueUnavailable } = await import('../data/products.js');
+    if (catalogueUnavailable) throw new Error('Catalogue unavailable');
+    const featured = products.filter((product) => product.featured === true).slice(0, 4);
+    if (!featured.length) {
+      target.innerHTML = '<div class="empty-state"><strong>No products are marked as featured yet.</strong><p>Explore the full catalogue to see the available models.</p><a class="button button-secondary" href="products.html">Explore products</a></div>';
+      return;
+    }
+    target.innerHTML = featured.map((product) => {
+      const model = escapeHtml(product.model || '');
+      const category = categories.find((item) => item.id === product.categoryId)?.name || 'Security products';
+      const detail = `product-details.html?model=${encodeURIComponent(model)}`;
+      const description = escapeHtml(product.shortDescription || product.description || 'Product details available on request.');
+      return `<article class="featured-product-card card">
+        <a class="featured-product-art" href="${detail}" aria-label="View details for ${model}">${productImageMarkup(product, { className: 'featured-product-image-frame' })}</a>
+        <div class="featured-product-copy"><p class="product-category">${escapeHtml(category)}</p><h3>${escapeHtml(product.officialName || product.name || model)}</h3><p class="featured-product-model">Model: ${model}</p><p class="featured-product-description">${description}</p><p class="featured-product-price">${escapeHtml(product.priceLabel || 'Contact for Price')}</p><div class="featured-product-actions"><a class="button button-primary" href="${detail}">View Details</a><a class="button button-secondary" href="contact.html?type=product&amp;model=${encodeURIComponent(model)}">Enquire</a></div></div>
+      </article>`;
+    }).join('');
+    bindProductImageFallbacks(target);
+  } catch {
+    target.innerHTML = '<div class="empty-state"><strong>Featured products are temporarily unavailable.</strong><p>Open the catalogue to retry browsing published models.</p><a class="button button-secondary" href="products.html">Explore products</a></div>';
+  }
+}
+
+function escapeHtml(value = '') {
+  return String(value).replace(/[&<>"']/g, (character) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character]);
 }

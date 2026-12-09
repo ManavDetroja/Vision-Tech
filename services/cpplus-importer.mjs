@@ -3,6 +3,9 @@ import { readFile, rename, writeFile } from 'node:fs/promises';
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
+import { sessionId } from './api/session-store.mjs';
+import { managers } from './api/permissions.mjs';
+import { readJson, HttpError } from './api/http.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const cataloguePath = path.join(root, 'js', 'data', 'products.json');
@@ -22,6 +25,7 @@ function sendJson(response, statusCode, payload) {
   response.writeHead(statusCode, {
     'Content-Type': 'application/json; charset=utf-8',
     'Access-Control-Allow-Origin': allowedOrigin,
+    'Access-Control-Allow-Credentials': 'true',
     'Access-Control-Allow-Methods': 'POST, OPTIONS',
     'Access-Control-Allow-Headers': 'Content-Type, X-Admin-Token',
     'Vary': 'Origin',
@@ -31,19 +35,6 @@ function sendJson(response, statusCode, payload) {
   response.end(JSON.stringify(payload));
 }
 
-function readJson(request) {
-  return new Promise((resolve, reject) => {
-    let body = '';
-    request.on('data', (chunk) => {
-      body += chunk;
-      if (body.length > 20000) reject(new Error('Request body is too large.'));
-    });
-    request.on('end', () => {
-      try { resolve(JSON.parse(body || '{}')); } catch { reject(new Error('Request JSON is invalid.')); }
-    });
-    request.on('error', reject);
-  });
-}
 
 function decodeHtml(text = '') {
   return text.replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'")
@@ -283,11 +274,26 @@ function queueApproval(modelNumber) {
 
 const server = http.createServer(async (request, response) => {
   const origin = request.headers.origin;
-  if (origin && origin !== allowedOrigin) return sendJson(response, 403, { error: 'This browser origin is not allowed.' });
+  if (origin !== allowedOrigin) return sendJson(response, 403, { error: 'This browser origin is not allowed.' });
   if (request.method === 'OPTIONS') return sendJson(response, 204, {});
   if (request.method !== 'POST') return sendJson(response, 405, { error: 'POST requests only.' });
+  const id = sessionId(request);
+  if (!id) return sendJson(response, 401, { error: 'Sign in to the admin dashboard first.' });
   try {
-    const body = await readJson(request);
+    const session = await fetch('http://127.0.0.1:' + Number(process.env.ADMIN_API_PORT || 4175) + '/api/auth/session', {
+      headers: { Cookie: 'vt_admin_session=' + id }, redirect: 'error', signal: AbortSignal.timeout(8000)
+    });
+    if (session.status === 401 || session.status === 403) return sendJson(response, session.status, { error: 'An active admin session is required.' });
+    if (!session.ok) throw new Error();
+    const { profile } = await session.json();
+    if (profile?.account_state !== 'ACTIVE' || !managers.includes(profile.role)) {
+      return sendJson(response, 403, { error: 'Product import requires an active administrator.' });
+    }
+  } catch {
+    return sendJson(response, 503, { error: 'The admin session could not be verified. Check the local API.' });
+  }
+  try {
+    const body = await readJson(request, 20000);
     const modelNumber = normalizeModel(body.modelNumber);
     if (request.url === '/api/lookup') {
       const product = await fetchOfficialProduct(modelNumber);
@@ -301,12 +307,13 @@ const server = http.createServer(async (request, response) => {
     }
     return sendJson(response, 404, { error: 'Unknown importer endpoint.' });
   } catch (error) {
+    if (error instanceof HttpError) return sendJson(response, error.status, { error: error.message });
     const status = /format is invalid|Request JSON|too large/.test(error.message) ? 400 : /Admin token/.test(error.message) ? 401 : /cannot be imported|not in the existing|No exact/.test(error.message) ? 409 : 502;
     return sendJson(response, status, { error: error.message || 'Official source retrieval failed.' });
   }
 });
 
 server.listen(port, '127.0.0.1', () => {
-  console.log(`CP PLUS importer listening on http://127.0.0.1:${port}`);
+  console.log(`CP PLUS importer listening on http://127.0.0.1:${server.address().port}`);
   if (!adminToken) console.warn('Approvals are disabled: set CPPLUS_ADMIN_TOKEN in the environment before starting the service.');
 });

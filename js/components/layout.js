@@ -68,6 +68,10 @@ export function renderNavbar(target, { root = '.', page } = {}) {
         ☰
       </button>
 
+      <button class="theme-toggle" type="button" data-theme-toggle aria-pressed="false" aria-label="Switch to dark theme" title="Switch to dark theme">
+        <span aria-hidden="true" data-theme-icon>☾</span>
+      </button>
+
       <ul class="nav-links" id="primary-menu">
         ${createNavigationLinks(root, page)}
       </ul>
@@ -88,7 +92,7 @@ export function renderNavbar(target, { root = '.', page } = {}) {
   });
 
   document.addEventListener('keydown', (event) => {
-    if (event.key !== 'Escape') {
+    if (event.key !== 'Escape' || !menu.classList.contains('is-open')) {
       return;
     }
 
@@ -130,6 +134,6 @@ export function renderFooter(target, { root = '.' } = {}) {
 
     <div class="container footer-bottom">
       <p>© ${new Date().getFullYear()} VisionTech Solutions™</p>
-      <p>SMART SECURITY. TRUSTED SOLUTIONS.</p>
+      <a class="footer-admin-link" href="${createSitePath(root, 'admin/index.html')}">Admin Login</a>
     </div>`;
 }

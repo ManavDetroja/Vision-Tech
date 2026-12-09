@@ -16,8 +16,11 @@ globalThis.fetch = async (url, options) => {
   if (url.includes('/recover?')) return Response.json({}, { status: mode === 'smtp-failed' ? 500 : 200 });
   if (url.includes('/token?grant_type=refresh_token') && mode === 'expired-refresh') return Response.json({}, { status: 400 });
   if (url.includes('/token?') || url.endsWith('/verify')) return Response.json(pair);
+  if (url.endsWith('/user') && mode === 'invite') {
+    return Response.json({ ...pair.user, app_metadata:{ visiontech_invitation:{ expires_at:new Date(Date.now()+60000).toISOString() } } });
+  }
   if (url.endsWith('/user')) return Response.json(pair.user);
-  if (url.includes('/profiles?')) return Response.json([{ id: 'unit-user', role: 'ADMIN', account_state: 'ACTIVE' }]);
+  if (url.includes('/profiles?')) return Response.json([{ id: 'unit-user', role: 'ADMIN', account_state: mode === 'disabled' ? 'DISABLED' : 'ACTIVE' }]);
   return Response.json({});
 };
 const server = createApiServer(); await new Promise((r) => server.listen(0, '127.0.0.1', r));
@@ -96,6 +99,37 @@ try {
     const id = sessions.create({ ...pair, expiresAt: 0 }, 'recovery');
     assert.equal((await api('/api/auth/password-update', { password }, `vt_recovery_session=${id}`)).status, 401);
     assert.equal((await api('/api/auth/password-update', { password, accessToken: 'unit-access-token' })).status, 401);
+  });
+  await test('verified recovery permits one password update and revokes the previous admin session', async () => {
+    const login = await api('/api/auth/login',{email:'recovery@example.invalid',password});
+    assert.equal(login.status,200);
+    const adminCookie = login.cookies[0].split(';')[0];
+    const recovery = await api('/api/auth/password-recovery',{tokenHash:'a'.repeat(64)});
+    assert.equal(recovery.status,200);
+    const recoveryCookie = recovery.cookies[0].split(';')[0];
+    assert.equal((await api('/api/auth/password-update',{password},recoveryCookie)).data.updated,true);
+    assert.equal((await api('/api/auth/password-update',{password},recoveryCookie)).status,401);
+    assert.equal((await api('/api/auth/session',undefined,adminCookie)).status,401);
+  });
+  await test('invitation session requires an eligible profile and can complete only once', async () => {
+    assert.equal((await api('/api/auth/invitation-verify',{tokenHash:'b'.repeat(64)})).status,401);
+    mode = 'invite';
+    try {
+      const invite = await api('/api/auth/invitation-verify',{tokenHash:'b'.repeat(64)});
+      assert.equal(invite.status,200);
+      const setupCookie = invite.cookies[0].split(';')[0];
+      assert.equal((await api('/api/auth/session',undefined,setupCookie)).status,401);
+      assert.equal((await api('/api/auth/invitation-complete',{password},setupCookie)).data.completed,true);
+      assert.equal((await api('/api/auth/invitation-complete',{password},setupCookie)).status,401);
+    } finally { mode = ''; }
+  });
+  await test('disabled user cannot establish a login session', async () => {
+    mode = 'disabled';
+    try {
+      const denied = await api('/api/auth/login', {email:'disabled@example.invalid',password});
+      assert.equal(denied.status,403);
+      assert.equal(denied.cookies.length,0);
+    } finally { mode = ''; }
   });
   await test('login throttles repeated attempts independently of supplied roles', async () => {
     let r; for (let i = 0; i < 11; i++) r = await api('/api/auth/login', { email: 'rate@example.invalid', password, role: 'SUPER_ADMIN' });

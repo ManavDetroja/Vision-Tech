@@ -29,7 +29,7 @@ export async function renderStaff({ view, api, profile, esc, date, toast }) {
     invite.querySelector('button[type="submit"]').disabled = !directory.invitationsEnabled;
     view.querySelector('#invite-readiness').textContent = directory.invitationsEnabled
       ? 'An individual invitation expires after one hour or earlier if Supabase expires it. No default password is created.'
-      : 'Sending is disabled until the Supabase invite email template and exact redirect are configured and approved.';
+      : 'Sending is disabled until an administrator verifies the Supabase invite template, email delivery, and the exact invitation page URL in Auth settings.';
     view.querySelector('#staff-directory').innerHTML = `<div class="admin-table-wrap"><table class="admin-table staff-table"><caption class="sr-only">Authorized staff directory</caption><thead><tr><th>Name</th><th>Notification email</th><th>Role</th><th>Account</th><th>Invitation</th><th>Last login</th><th>Details</th></tr></thead><tbody>${directory.staff.length ? directory.staff.map(p => `<tr><td>${esc(p.full_name || 'Unnamed account')}</td><td>${esc(p.notification_email)}</td><td>${badge(p.role)}</td><td>${badge(p.account_state)}</td><td>${invitationText(p)}</td><td>${date(p.last_login_at)}</td><td><button class="button button-outline" data-staff-id="${esc(p.id)}">${p.editable ? 'Manage' : 'View protected account'}</button></td></tr>`).join('') : '<tr><td colspan="7">No staff accounts match these filters.</td></tr>'}</tbody></table></div>`;
     status.textContent = `Showing ${directory.staff.length} account${directory.staff.length === 1 ? '' : 's'}${offset ? ` from ${offset + 1}` : ''}.`;
     view.querySelector('#staff-prev').disabled = offset === 0;

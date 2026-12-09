@@ -1,4 +1,5 @@
 import { categories } from '../data/categories.js';
+import { ADMIN_API_BASE_URL } from '../data/admin-config.js';
 import { productImageMarkup, bindProductImageFallbacks } from '../components/product-image.js';
 
 const option=(esc,value,label)=>'<option value="'+esc(value)+'">'+esc(label)+'</option>';
@@ -22,7 +23,8 @@ const categoryPairs=categories.map(c=>[c.id,c.name]);
 function lines(value){return value.split(/\r?\n/).map(v=>v.trim()).filter(Boolean);}
 export async function renderProductManager({view,api,heading,esc,toast}){
   const {products,assets,reviewer,actorId}=await api('/api/admin/products');
-  view.innerHTML=heading('Product catalogue',products.length+' records','<button class="button button-primary" data-add>Add product</button>')+
+  const importer = location.origin === 'http://127.0.0.1:5500' ? '<a class="button button-outline" href="product-import.html">Local product importer</a>' : '';
+  view.innerHTML=heading('Product catalogue','Manage catalogue records and publication status.',importer+'<button class="button button-primary" data-add>Add product</button>')+
     '<form class="catalogue-filterbar">'+input('search','Search model or name',120)+select(esc,'category','Category',categoryPairs)+select(esc,'sub','Subcategory',[])+
     select(esc,'mp','Resolution',pairs([...new Set(products.map(p=>p.record.resolutionMp).filter(Number.isFinite))].sort((a,b)=>a-b)).map(([v])=>[v,v+' MP']))+
     select(esc,'visible','Visibility',[['yes','Published'],['no','Archived']])+select(esc,'sort','Sort by',[['name','Name'],['category','Category'],['created','Newest first']],'Model')+'</form>'+
@@ -58,7 +60,7 @@ export async function renderProductManager({view,api,heading,esc,toast}){
     const primary = assets.find(asset => asset.id === r.mediaIds?.[0] && asset.model === row.model);
     if (primary) {
       const image = document.createElement('img');
-      image.src = '/api/admin/products/images/' + encodeURIComponent(primary.id);
+      image.src = ADMIN_API_BASE_URL + '/api/admin/products/images/' + encodeURIComponent(primary.id);
       image.alt = 'Private preview of ' + row.model;
       image.dataset.productImage = '';
       el.querySelector('[data-product-image-frame]').replaceChildren(image);
@@ -95,7 +97,7 @@ function editProduct(row,{view,api,esc,assets,reviewer,actorId,onSaved}){
     const library=assets.filter(a=>a.model===f.model.value);
     box.innerHTML=library.map(a=>{
       const i=photos.indexOf(a.id);
-      return '<div><img src="/api/admin/products/images/'+esc(a.id)+'" width="64" height="64" alt="Private model photograph"> '+(a.approved?'Approved':'Awaiting rights review')+
+      return '<div><img src="'+ADMIN_API_BASE_URL+'/api/admin/products/images/'+esc(a.id)+'" width="64" height="64" alt="Private model photograph"> '+(a.approved?'Approved':'Awaiting rights review')+
         (i===0?' · Primary':'')+' <button type="button" data-toggle="'+esc(a.id)+'">'+(i<0?'Attach':'Detach')+'</button>'+
         (i>0?' <button type="button" data-primary="'+esc(a.id)+'">Make primary</button>':'')+
         (reviewer && (a.approved || a.uploaded_by!==actorId)?' <button type="button" data-review="'+esc(a.id)+'">'+(a.approved?'Withdraw rights approval':'Approve exact model and commercial rights')+'</button>':'')+'</div>';
@@ -120,11 +122,16 @@ function editProduct(row,{view,api,esc,assets,reviewer,actorId,onSaved}){
   const upload=el.querySelector('[data-upload]'), save=el.querySelector('[type=submit]');
   upload.onclick=async()=>{
     error.textContent='';const file=f.photo.files[0];
-    if(!file || !f.rights.checked || !file.size || file.size>4194304 || !['image/jpeg','image/png','image/webp'].includes(file.type)){error.textContent='Select an eligible file and confirm the model.';return;}
+    if(!file || !file.size){error.textContent='Choose a non-empty photograph.';return;}
+    if(file.size>4194304){error.textContent='Maximum upload is 4 MiB.';return;}
+    const extension = /\.(jpe?g|png|webp)$/i.exec(file.name)?.[1]?.toLowerCase();
+    const type = file.type || { jpg:'image/jpeg', jpeg:'image/jpeg', png:'image/png', webp:'image/webp' }[extension];
+    if(!['image/jpeg','image/png','image/webp'].includes(type)){error.textContent='Choose a JPEG, PNG or WebP photograph.';return;}
+    if(!f.rights.checked){error.textContent='Confirm the exact model before uploading for private review.';return;}
     upload.disabled=save.disabled=true;
     el.querySelector('[data-upload-status]').textContent='Uploading for private review…';
     try{const bytes=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onerror=()=>reject(Error('The file could not be read.'));reader.onload=()=>resolve(reader.result.split(',')[1]);reader.readAsDataURL(file);});
-      const result=await api('/api/admin/products/images',{method:'POST',signal:AbortSignal.timeout(90000),body:JSON.stringify({model:f.model.value,pendingReview:true,type:file.type,bytes})});
+      const result=await api('/api/admin/products/images',{method:'POST',signal:AbortSignal.timeout(90000),body:JSON.stringify({model:f.model.value,pendingReview:true,type,bytes})});
       if(!assets.some(a=>a.id===result.asset.id))assets.push({...result.asset,model:f.model.value}); photos=[...new Set([...photos,result.asset.id])];gallery();el.querySelector('[data-upload-status]').textContent='Uploaded. Save to attach the photograph.';
     }catch(err){el.querySelector('[data-upload-status]').textContent='';error.textContent=err.message;}finally{upload.disabled=save.disabled=false;}
   };

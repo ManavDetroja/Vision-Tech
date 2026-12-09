@@ -12,8 +12,27 @@ export const config = {
   trustedProxy: process.env.TRUST_PROXY === 'true',
   port: Number(process.env.ADMIN_API_PORT || 4175),
   production: process.env.NODE_ENV === 'production',
-  staffInvitationEmailConfigured: process.env.STAFF_INVITATION_EMAIL_CONFIGURED === 'true'
+  staffInvitationTemplateApproved: process.env.STAFF_INVITATION_TEMPLATE_APPROVED === 'true',
+  staffInvitationRedirectApproved: process.env.STAFF_INVITATION_REDIRECT_APPROVED === 'true',
+  staffInvitationDeliveryApproved: process.env.STAFF_INVITATION_DELIVERY_APPROVED === 'true',
+  staffInvitationRedirectUrl: process.env.STAFF_INVITATION_REDIRECT_URL || ''
 };
+
+export function invitationReadiness() {
+  let redirectUrl = '';
+  try {
+    const originAllowed = validOrigin(config.appOrigin) && (!config.production || config.appOrigin.startsWith('https://'));
+    if (originAllowed) {
+      redirectUrl = new URL('/admin/accept-invitation.html', config.appOrigin).href;
+    }
+  } catch { /* The fail-closed result below leaves invitations disabled. */ }
+  const redirectApproved = Boolean(redirectUrl && config.staffInvitationRedirectUrl === redirectUrl);
+  const redirectAllowlistApproved = config.staffInvitationRedirectApproved === true;
+  const templateApproved = config.staffInvitationTemplateApproved === true;
+  const deliveryApproved = config.staffInvitationDeliveryApproved === true;
+  return { enabled: Boolean(redirectApproved && redirectAllowlistApproved && templateApproved && deliveryApproved), redirectUrl,
+    checks: { redirectApproved, redirectAllowlistApproved, templateApproved, deliveryApproved } };
+}
 
 export function missingConfig() {
   const missing = [];

@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { config } from './config.mjs';
+import { config, invitationReadiness } from './config.mjs';
 import { sb, supabaseHeaders } from './supabase.mjs';
 import { HttpError } from './http.mjs';
 import { canManageStaff, permittedStaffRoles } from './permissions.mjs';
@@ -62,7 +62,7 @@ async function emailExists(email) {
   for (let page = 1; page <= 100; page++) {
     const result = await authAdmin(`/admin/users?page=${page}&per_page=100`);
     if (!Array.isArray(result?.users)) throw new HttpError(502, 'UNAVAILABLE', 'Existing accounts could not be verified.');
-    if (result.users.some((u) => u.email?.toLowerCase() === email)) return true;
+    if (result.users.some((u) => u.email?.trim().toLowerCase() === email)) return true;
     if (result.users.length < 100) return false;
   }
   throw new HttpError(503, 'UNAVAILABLE', 'The account directory requires administrator review before another invitation.');
@@ -71,15 +71,18 @@ export async function inviteStaff(actor, body) {
   const values = staffInput(body);
   if (!permittedStaffRoles(actor.profile.role).includes(values.role)) throw forbidden();
   if (body.confirm !== true) throw new HttpError(422, 'VALIDATION_ERROR', 'Confirm the staff invitation.');
-  if (!config.staffInvitationEmailConfigured) throw new HttpError(503, 'INVITATION_NOT_CONFIGURED', 'Invitation email and redirect configuration must be verified before sending invitations.');
+  const invitation = invitationReadiness();
+  if (!invitation.enabled) throw new HttpError(503, 'INVITATION_NOT_CONFIGURED', 'The invite email template, email delivery and exact invitation redirect must be verified before sending invitations.');
+  if (actor.user.email?.trim().toLowerCase() === values.email) {
+    throw new HttpError(409, 'CONFLICT', 'This email already belongs to your signed-in administrator account.');
+  }
   if (pendingEmails.has(values.email)) throw new HttpError(409, 'CONFLICT', 'An invitation for this address is already being processed.');
   pendingEmails.add(values.email);
   try {
     if (await emailExists(values.email)) throw new HttpError(409, 'CONFLICT', 'An account already exists. Review its details; an invitation will not change its role.');
     await recordStaffEvent(actor.user.id, 'STAFF_INVITE_REQUESTED', null, { role: values.role });
     const nonce = randomUUID();
-    const redirect = new URL('/admin/accept-invitation.html', config.appOrigin).href;
-    const user = await authAdmin(`/invite?redirect_to=${encodeURIComponent(redirect)}`, { method: 'POST', body: { email: values.email, data: { full_name: values.fullName, visiontech_invite_nonce: nonce } } });
+    const user = await authAdmin(`/invite?redirect_to=${encodeURIComponent(invitation.redirectUrl)}`, { method: 'POST', body: { email: values.email, data: { full_name: values.fullName, visiontech_invite_nonce: nonce } } });
     // Supabase can re-invite an existing unconfirmed user. Such users retain their
     // original metadata; never assign privileges unless this request created them.
     if (!uuid(user?.id) || user.email?.toLowerCase() !== values.email || user.user_metadata?.visiontech_invite_nonce !== nonce) throw new HttpError(409, 'CONFLICT', 'Account identity changed during invitation. No role was assigned; administrator review is required.');

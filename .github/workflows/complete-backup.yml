@@ -1,0 +1,127 @@
+name: VisionTech complete staging backup
+
+on:
+  workflow_dispatch:
+    inputs:
+      full_read:
+        description: Fully read the repository and restore the new snapshot to disposable scratch
+        type: boolean
+        default: true
+  schedule:
+    - cron: '17 1 * * *'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: visiontech-staging-complete-backup
+  cancel-in-progress: false
+
+jobs:
+  capture:
+    if: github.repository == 'ManavDetroja/Vision-Tech' && github.ref == 'refs/heads/main' && vars.VT_DRIVE_BACKUP_ENABLED == 'yes' && (github.event_name == 'workflow_dispatch' || vars.VT_SCHEDULE_APPROVED == 'yes')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    environment: visiontech-backup
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Prepare private volatile workspace and native clients
+        run: |
+          set -euo pipefail
+          if [[ ! -x /usr/lib/postgresql/17/bin/pg_dump ]]; then
+            sudo apt-get update -qq
+            sudo apt-get install -y --no-install-recommends postgresql-client-17
+          fi
+          tools="$(mktemp -d "$RUNNER_TEMP/vt-tools.XXXXXXXX")"
+          curl --proto '=https' --proto-redir '=https' -fsSL --retry 2 --max-time 120 \
+            https://github.com/restic/restic/releases/download/v0.18.1/restic_0.18.1_linux_amd64.bz2 \
+            -o "$tools/restic.bz2"
+          (cd "$tools" && echo '680838f19d67151adba227e1570cdd8af12c19cf1735783ed1ba928bc41f363d  restic.bz2' | sha256sum --check --status)
+          bzip2 -d "$tools/restic.bz2"
+          chmod 0700 "$tools/restic"
+          curl --proto '=https' --proto-redir '=https' -fsSL --retry 2 --max-time 120 \
+            https://downloads.rclone.org/v1.73.0/rclone-v1.73.0-linux-amd64.zip -o "$tools/rclone.zip"
+          (cd "$tools" && echo '2a69bf23b6e937b03f4b6f71e97154543d81610b2e5d209e9a2b96b1f9c2d803  rclone.zip' | sha256sum --check --status)
+          unzip -p "$tools/rclone.zip" rclone-v1.73.0-linux-amd64/rclone > "$tools/rclone"
+          chmod 0700 "$tools/rclone"
+          "$tools/rclone" version
+          echo "$tools" >> "$GITHUB_PATH"
+          sudo swapoff -a
+          test -z "$(swapon --noheadings --show)"
+          scratch="$(mktemp -d "$RUNNER_TEMP/vt-backup.XXXXXXXX")"
+          sudo mount -t tmpfs -o "size=2G,mode=0700,uid=$(id -u),gid=$(id -g),nosuid,nodev,noexec" tmpfs "$scratch"
+          printf 'VT_SCRATCH=%s\nRESTIC_CACHE_DIR=%s/cache\nTMPDIR=%s\n' "$scratch" "$scratch" "$scratch" >> "$GITHUB_ENV"
+          echo '/usr/lib/postgresql/17/bin' >> "$GITHUB_PATH"
+          /usr/lib/postgresql/17/bin/pg_dump --version
+          "$tools/restic" version
+      - name: Open independently controlled reference transaction
+        env:
+          VT_REFERENCE_SSH_KEY: ${{ secrets.VT_REFERENCE_SSH_KEY }}
+          VT_REFERENCE_KNOWN_HOSTS: ${{ vars.VT_REFERENCE_KNOWN_HOSTS }}
+          VT_REFERENCE_HOST: ${{ vars.VT_REFERENCE_HOST }}
+        run: |
+          set -euo pipefail
+          umask 077
+          python3 -B deploy/backup/reference.py hold </dev/null >/dev/null 2>&1 &
+          holder=$!
+          for ((attempt=0; attempt<300; attempt++)); do
+            kill -0 "$holder" || { echo 'Reference startup failed'; exit 1; }
+            if [[ -S "$VT_SCRATCH/reference/lease.sock" ]]; then break; fi
+            sleep 1
+          done
+          python3 -B deploy/backup/reference.py check
+      - name: Capture database, migration ledger and private Storage bytes
+        env:
+          PGHOST: ${{ vars.VT_PGHOST }}
+          PGUSER: ${{ vars.VT_PGUSER }}
+          PGPASSWORD: ${{ secrets.VT_DB_PASSWORD }}
+          VT_DB_CA: ${{ secrets.VT_DB_CA }}
+          VT_PUBLISHABLE_KEY: ${{ secrets.VT_PUBLISHABLE_KEY }}
+          VT_READER_EMAIL: ${{ secrets.VT_READER_EMAIL }}
+          VT_READER_PASSWORD: ${{ secrets.VT_READER_PASSWORD }}
+        run: |
+          set -euo pipefail
+          umask 077
+          export PGSSLROOTCERT="$VT_SCRATCH/source-ca.pem"
+          printf '%s\n' "$VT_DB_CA" > "$PGSSLROOTCERT"
+          python3 -B deploy/backup/capture.py "$VT_SCRATCH/bundle"
+      - name: Encrypt, upload, verify and evaluate retention
+        env:
+          RESTIC_REPOSITORY: ${{ secrets.VT_RESTIC_REPOSITORY }}
+          RESTIC_PASSWORD: ${{ secrets.VT_RESTIC_PASSWORD }}
+          VT_DRIVE_OAUTH: ${{ secrets.VT_DRIVE_OAUTH }}
+          VT_DRIVE_FOLDER_ID: ${{ vars.VT_DRIVE_FOLDER_ID }}
+          VT_REPOSITORY_ID: ${{ vars.VT_REPOSITORY_ID }}
+          VT_RETENTION_APPROVED: ${{ vars.VT_RETENTION_APPROVED }}
+          MANUAL_FULL: ${{ inputs.full_read }}
+        run: |
+          set -euo pipefail
+          if [[ "$(date -u +%d)" == 01 || "$MANUAL_FULL" == true ]]; then export VT_FULL_READ=yes; fi
+          python3 -B deploy/backup/repository.py "$VT_SCRATCH/bundle"
+      - name: Close and confirm independent reference transaction
+        if: always() && env.VT_SCRATCH != ''
+        run: |
+          if [[ -S "$VT_SCRATCH/reference/lease.sock" ]]; then
+            python3 -B deploy/backup/reference.py finish
+          else
+            exit 1
+          fi
+      - name: Release volatile scratch
+        if: always() && env.VT_SCRATCH != ''
+        run: |
+          sudo umount "$VT_SCRATCH"
+          rmdir "$VT_SCRATCH"
+      - name: Report completed or failed run to independent deadline monitor
+        if: always()
+        env:
+          JOB_RESULT: ${{ job.status }}
+          VT_HEARTBEAT_URL: ${{ secrets.VT_HEARTBEAT_URL }}
+        run: |
+          set -euo pipefail
+          python3 -B deploy/backup/heartbeat.py
+          printf 'Staging backup job result: %s\n' "$JOB_RESULT" >> "$GITHUB_STEP_SUMMARY"

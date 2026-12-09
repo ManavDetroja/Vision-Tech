@@ -294,12 +294,12 @@ function bindForm(root, { apiUrl, fetcher }) {
 
 export function renderContactPage(root = document, options = {}) {
   renderPublicContactDetails(root);
-  if (PUBLIC_API_BASE_URL) {
-    fetch(`${PUBLIC_API_BASE_URL.replace(/\/+$/, '')}/api/public/contact-settings`, { cache: 'no-store' })
-      .then((response) => response.ok ? response.json() : null)
-      .then((settings) => { if (settings && typeof settings === 'object') renderPublicContactDetails(root, settings); })
-      .catch(() => {});
-  }
+  const settingsUrl = PUBLIC_API_BASE_URL ? PUBLIC_API_BASE_URL.replace(/\/+$/, '') + '/api/public/contact-settings'
+    : new URL('/api/public/contact-settings', new URL(ENQUIRY_API_URL || '/', location.href));
+  fetch(settingsUrl, { cache: 'no-store', credentials: 'omit', redirect: 'error' })
+    .then((response) => response.ok ? response.json() : null)
+    .then((settings) => { if (settings && typeof settings === 'object') renderPublicContactDetails(root, settings); })
+    .catch(() => {});
   populateProductSuggestions(root);
   prefillFromUrl(root);
   bindForm(root, {

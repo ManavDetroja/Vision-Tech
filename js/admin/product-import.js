@@ -1,4 +1,5 @@
 import { categories } from '../data/categories.js';
+import { ADMIN_API_BASE_URL } from '../data/admin-config.js';
 
 const apiBase = 'http://127.0.0.1:4174/api';
 const modelInput = document.querySelector('#model-input');
@@ -21,6 +22,8 @@ function safeText(value) {
 async function request(path, options = {}) {
   const response = await fetch(`${apiBase}${path}`, {
     ...options,
+    credentials: 'include',
+    redirect: 'error',
     headers: {
       'Content-Type': 'application/json',
       ...(path === '/approve' ? { 'X-Admin-Token': adminTokenInput.value.trim() } : {}),
@@ -76,14 +79,15 @@ function renderPreview(item) {
     </div>`;
 
   card.querySelector('[data-action="approve"]').addEventListener('click', async (event) => {
-    event.currentTarget.disabled = true;
+    const button = event.currentTarget;
+    button.disabled = true;
     status.textContent = `Saving the approved official details for ${item.modelNumber}…`;
     try {
       await request('/approve', { method: 'POST', body: JSON.stringify({ modelNumber: item.modelNumber }) });
-      status.textContent = `${item.modelNumber} was imported into the catalogue. Refresh public pages to see the update. Product imagery remains unpublished pending permission.`;
-      event.currentTarget.textContent = 'Imported';
+      status.textContent = `${item.modelNumber} was saved to the local catalogue file. Hosted product records are managed in Products.`;
+      button.textContent = 'Imported';
     } catch (error) {
-      event.currentTarget.disabled = false;
+      button.disabled = false;
       status.textContent = error.message;
     }
   });
@@ -141,6 +145,22 @@ pauseButton.addEventListener('click', () => {
   pauseButton.textContent = pauseRequested ? 'Resume batch' : 'Pause batch';
 });
 
-loadModels().then(() => {
-  status.textContent = `Ready to search the official CP PLUS catalogue. ${models.length} models loaded from the existing product data.`;
-}).catch((error) => { status.textContent = error.message; });
+async function prepareImporter() {
+  if (location.protocol !== 'http:' || location.hostname !== '127.0.0.1') {
+    status.textContent = 'Product import is a local operator tool. Use Products to edit the hosted catalogue.';
+    return;
+  }
+  const response = await fetch(ADMIN_API_BASE_URL + '/api/auth/session', { credentials: 'include', redirect: 'error' });
+  if (response.status === 401) { location.replace('index.html?expired=1'); return; }
+  if (!response.ok) throw new Error('Unable to verify your admin session. Sign in and reload.');
+  const { profile } = await response.json();
+  if (profile?.account_state !== 'ACTIVE' || !['ADMIN','SUPER_ADMIN'].includes(profile.role)) {
+    status.textContent = 'Product import requires an active administrator.';
+    return;
+  }
+  await loadModels();
+  document.querySelector('.import-toolbar').hidden = false;
+  fetchAllButton.textContent = `Fetch all ${models.length} products`;
+  status.textContent = `Ready to search the official CP PLUS catalogue. ${models.length} models loaded from the local file.`;
+}
+prepareImporter().catch(error => { status.textContent = error.message; });
