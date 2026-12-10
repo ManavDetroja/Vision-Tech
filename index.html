@@ -19,11 +19,13 @@
     <link rel="icon" type="image/png" sizes="32x32" href="assets/images/logo/favicon-32x32.png">
     <link rel="icon" type="image/png" sizes="16x16" href="assets/images/logo/favicon-16x16.png">
     <link rel="apple-touch-icon" sizes="180x180" href="assets/images/logo/apple-touch-icon.png">
+    <script src="js/theme-bootstrap.js"></script>
     <link rel="stylesheet" href="css/main.css">
     <link rel="stylesheet" href="css/components.css">
     <link rel="stylesheet" href="css/home.css">
     <link rel="stylesheet" href="css/animations.css">
     <link rel="stylesheet" href="css/responsive.css">
+    <link rel="stylesheet" href="css/glass-redesign.css">
     <script type="module" src="js/app.js"></script>
   </head>
   <body data-page="home" data-root=".">
@@ -32,17 +34,59 @@
     <header id="site-header"></header>
 
     <main id="main-content" class="site-main" tabindex="-1">
+      <section class="hero" aria-labelledby="hero-title">
+        <div class="container hero-grid">
+          <div class="hero-copy">
+            <div class="hero-brand-introduction">
+              <img class="hero-brand-logo" src="assets/images/logo/visiontech-vt-logo.png" width="1260" height="983" alt="">
+              <div class="hero-brand-identity">
+                <p class="hero-brand-name">VisionTech Solutions™</p>
+                <p class="hero-brand-tagline">SMART SECURITY. TRUSTED SOLUTIONS.</p>
+              </div>
+            </div>
+            <h1 id="hero-title">Smart CCTV Solutions for <span>Safer Spaces</span></h1>
+            <p class="hero-lead">
+              Explore dependable CCTV cameras, professional installation and reliable
+              security system maintenance for homes, businesses and commercial spaces.
+            </p>
+            <div class="hero-actions">
+              <a class="button button-primary" href="products.html">
+                Explore Products <span aria-hidden="true">→</span>
+              </a>
+              <a class="button button-secondary" href="services.html">
+                Discover Our Services
+              </a>
+            </div>
+          </div>
+
+          <div class="logo-stage" data-logo-stage>
+            <div class="logo-halo" aria-hidden="true"></div>
+            <div class="logo-base" aria-hidden="true"></div>
+            <div class="logo-perspective">
+              <div class="logo-sculpture">
+                <span class="logo-side" aria-hidden="true"></span>
+                <span class="logo-side" aria-hidden="true"></span>
+                <span class="logo-side" aria-hidden="true"></span>
+                <span class="logo-side" aria-hidden="true"></span>
+                <span class="logo-side" aria-hidden="true"></span>
+                <img class="logo-face" src="assets/images/logo/visiontech-vt-logo.png" width="1260" height="983"
+                     alt="VisionTech VT emblem with a camera lens" fetchpriority="high">
+                <span class="logo-reflection" aria-hidden="true"></span>
+              </div>
+            </div>
+            <button class="logo-motion-control" type="button" hidden aria-label="Pause logo animation">
+              <svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true" fill="currentColor">
+                <path class="pause-icon" d="M5 3h3v14H5zM12 3h3v14h-3z"/>
+                <path class="play-icon" d="M6 3v14l11-7z"/>
+              </svg>
+            </button>
+          </div>
+        </div>
+      </section>
+
       <div id="home-sections"></div>
 
-      <noscript>
-        <section class="page-placeholder">
-          <div class="container">
-            <p class="eyebrow">VisionTech Solutions™</p>
-            <h1>JavaScript is required to view this homepage.</h1>
-            <p>Please enable JavaScript and refresh the page.</p>
-          </div>
-        </section>
-      </noscript>
+      <noscript><p class="container">Enable JavaScript to browse the interactive catalogue and service sections.</p></noscript>
     </main>
 
     <footer id="site-footer"></footer>

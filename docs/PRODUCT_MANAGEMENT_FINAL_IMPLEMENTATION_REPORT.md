@@ -34,3 +34,9 @@ Homepage hero, About and footer copy remain source-managed. The existing schema 
 | docs | This report, the final test, hosting and backup reports, the rights workflow and the completion checklist. |
 
 The production website, production DNS, hosted Auth/email settings, existing licensing decisions and remote Git history were outside this release. [Acceptance checklist](PROMPT_11_COMPLETION_CHECKLIST.md)
+
+## Verification checkpoint on 23 November 2026
+
+All 48 Node tests passed in this run. Read-only checks against VisionTech-Staging matched the public payload and placeholders for all 19 intended models, with the three retired models absent. The media registry, published media, profiles, Auth users, enquiries, admin activity, notifications and delivery rows returned zero. The media bucket was private with an 8 MiB object limit. The API's 4 MiB input limit is separate. All 42 source archive files matched their recorded SHA-256 hashes. The local encrypted restoration passed. No remote fixtures were needed for these checks. The last direct SQL verification recorded ten ledger versions through 20261123000100. The current checkout still contains those ten migration files. A fresh SQL ledger comparison was unavailable because the pinned CLI download did not complete during this review. The REST catalogue checks do not verify the migration ledger.
+
+The previous [test report](PRODUCT_MANAGEMENT_FINAL_TEST_REPORT.md) records the disposable role, upload/withdrawal and browser tests at 375, 768 and 1440 px. A fresh hosted browser or role-workflow test requires the approved staging origin and identities. The disposable SQL, Docker and state-changing integration suites were not rerun in this verification environment. No new Render or B2 resource, deployment, permanent account or rights decision was created. [Approval and release evidence](PROMPT_11_FINAL_OWNER_CONFIGURATION_PLAN.md)

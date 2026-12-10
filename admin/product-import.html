@@ -4,10 +4,12 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Product Import | VisionTech Solutions™</title>
+    <script src="../js/theme-bootstrap.js"></script>
     <link rel="stylesheet" href="../css/main.css">
     <link rel="stylesheet" href="../css/components.css">
     <link rel="stylesheet" href="../css/admin.css">
     <link rel="stylesheet" href="../css/responsive.css">
+    <link rel="stylesheet" href="../css/glass-redesign.css">
     <script type="module" src="../js/admin/product-import.js"></script>
   </head>
   <body data-admin-page="product-import">
@@ -17,6 +19,7 @@
         <span class="brand-name">VisionTech <small>Solutions™</small></span>
       </a>
       <a href="../products.html">View catalogue</a>
+      <button class="theme-toggle admin-theme-toggle" type="button" data-theme-toggle aria-pressed="false" aria-label="Switch to dark theme" title="Switch to dark theme"><span aria-hidden="true" data-theme-icon>☾</span></button>
     </header>
 
     <main class="import-shell">
@@ -24,12 +27,12 @@
         <p class="eyebrow">Admin tools</p>
         <h1>CP PLUS Product Importer</h1>
         <p>Search exact models on the official CP PLUS website. An approved record updates the shared catalogue JSON. Product images remain unpublished until commercial reuse permission is confirmed.</p>
-        <div class="import-toolbar">
+        <div class="import-toolbar" hidden>
           <label for="model-input">Product model number</label>
           <div class="import-actions">
             <input id="model-input" autocomplete="off" placeholder="Example: CP-UNC-DA21L3C-Q">
             <button class="button button-primary" id="fetch-one" type="button">Fetch Product Information</button>
-            <button class="button button-secondary" id="fetch-all" type="button">Fetch All 22 Products</button>
+            <button class="button button-secondary" id="fetch-all" type="button">Fetch catalogue models</button>
             <button class="button button-secondary" id="pause-batch" type="button" disabled>Pause batch</button>
           </div>
           <label class="admin-token-label" for="admin-token">Local admin token (required only to import)</label>
@@ -41,5 +44,6 @@
         <section id="import-results" class="import-results" aria-label="Lookup results"></section>
       </div>
     </main>
+    <script type="module" src="../js/features/theme-page.js"></script>
   </body>
 </html>

@@ -1,11 +1,12 @@
 import { categories } from '../data/categories.js';
 import { products, catalogueUnavailable } from '../data/products.js';
 import { bindProductImageFallbacks, productImageMarkup } from '../components/product-image.js';
-import { productEnquiryUrl, verifiedProductFacts } from '../components/product-content.js';
+import { productEnquiryUrl } from '../components/product-content.js';
 
 const controls = document.querySelector('#catalogue-controls');
 const grid = document.querySelector('#product-grid');
 const count = document.querySelector('#result-count');
+const totalProducts = document.querySelector('#total-products');
 const parameters = new URLSearchParams(window.location.search);
 const state = {
   query: '',
@@ -65,6 +66,7 @@ function renderControls() {
   controls.querySelector('.clear-search').addEventListener('click', () => {
     state.query = '';
     controls.querySelector('#product-search').value = '';
+    controls.querySelector('#product-search').focus();
     renderProducts();
   });
   controls.querySelector('#category-filter').addEventListener('change', (event) => {
@@ -88,7 +90,7 @@ function renderControls() {
   controls.querySelector('.clear-filters').addEventListener('click', () => {
     Object.assign(state, { query: '', category: '', subcategory: '', resolution: '', sort: 'default' });
     renderControls();
-    renderSubcategoryOptions();
+    controls.querySelector('#product-search').focus();
     renderProducts();
   });
   renderSubcategoryOptions();
@@ -96,8 +98,8 @@ function renderControls() {
 
 function renderSubcategoryOptions() {
   const select = controls.querySelector('#subcategory-filter');
-  const category = categories.find((item) => item.id === state.category);
-  const options = category?.subcategories || [];
+  const matching = products.filter(item => !state.category || item.categoryId === state.category);
+  const options = [...new Set(matching.map(item => item.subcategory).filter(Boolean))].sort();
   select.innerHTML = `<option value="">All subcategories</option>${options.map((name) => `<option value="${escapeHtml(name)}">${escapeHtml(name)}</option>`).join('')}`;
   select.disabled = options.length === 0;
 }
@@ -105,7 +107,7 @@ function renderSubcategoryOptions() {
 function filterProducts() {
   const filtered = products.filter((product) => {
     const category = categoryFor(product);
-    const searchable = [product.model, product.name, category?.name, product.subcategory].filter(Boolean).join(' ').toLowerCase();
+    const searchable = [product.model, product.name, product.officialName, category?.name, product.subcategory].filter(Boolean).join(' ').toLowerCase();
     return (!state.query || searchable.includes(state.query)) &&
       (!state.category || product.categoryId === state.category) &&
       (!state.subcategory || product.subcategory === state.subcategory) &&
@@ -122,22 +124,20 @@ function filterProducts() {
 function productCard(product) {
   const category = categoryFor(product);
   const detailUrl = `product-details.html?model=${encodeURIComponent(product.model)}`;
-  const facts = verifiedProductFacts(product);
-  const features = (product.featureSource || product.verification?.status === 'verified') ? (product.features || []).slice(0, 3) : [];
-  const suppliedInfo = facts.length ? facts.map((fact) => `<span>${escapeHtml(fact)}</span>`).join(' · ')
-    : '<span class="unverified-info">Specifications awaiting verification</span>';
+  const description = product.shortDescription || product.description || 'Product details available on request.';
+  const priceLabel = product.priceLabel || 'Contact for Price';
 
   return `
     <article class="product-card" data-model="${escapeHtml(product.model)}">
       <a class="product-art" href="${detailUrl}" aria-label="View details for ${escapeHtml(product.model)}">
-        ${productImageMarkup(product, { className: 'catalogue-product-image-frame', fallback: `${category?.name || 'Security product'} · image pending` })}
+        ${productImageMarkup(product, { className: 'catalogue-product-image-frame' })}
       </a>
       <div class="product-card-body">
         <p class="product-category">${escapeHtml(category?.name || '')}${product.subcategory ? ` / ${escapeHtml(product.subcategory)}` : ''}</p>
         <h2>${escapeHtml(product.officialName || product.name || product.model)}</h2>
-        ${product.name ? `<p class="product-model">Model: ${escapeHtml(product.model)}</p>` : ''}
-        <div class="product-facts">${suppliedInfo}</div>
-        ${features.length ? `<ul class="product-card-features">${features.map((feature) => `<li>${escapeHtml(feature)}</li>`).join('')}</ul>` : ''}
+        <p class="product-model">Model: ${escapeHtml(product.model)}</p>
+        <p class="product-card-description">${escapeHtml(description)}</p>
+        <p class="product-price">${escapeHtml(priceLabel)}</p>
         <div class="product-card-actions">
           <a class="button button-primary" href="${detailUrl}" aria-label="View details for ${escapeHtml(product.model)}">View Details</a>
           <a class="button button-secondary" href="${escapeHtml(productEnquiryUrl(product))}" aria-label="Enquire about ${escapeHtml(product.model)}">Enquire Now</a>
@@ -148,10 +148,12 @@ function productCard(product) {
 
 function renderProducts() {
   if (catalogueUnavailable) {
+    totalProducts.textContent = '—';
     count.textContent = 'Catalogue unavailable';
     grid.textContent = 'The published catalogue could not be loaded. Refresh to retry.';
     return;
   }
+  totalProducts.textContent = String(products.length);
   const results = filterProducts();
   count.textContent = `${results.length} of ${products.length} models`;
   grid.innerHTML = results.length

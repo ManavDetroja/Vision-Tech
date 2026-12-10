@@ -11,6 +11,8 @@ export const BUSINESS_ADDRESS = '';
 export const BUSINESS_HOURS = '';
 export const GOOGLE_MAPS_URL = '';
 
-// Public URLs only. Serve /api through the Node reverse proxy; Live Server alone cannot save enquiries.
+// Hosted pages use their same-origin API. Live Server serves static files only.
 export const PUBLIC_API_BASE_URL = '';
-export const ENQUIRY_API_URL = '/api/enquiries';
+export const ENQUIRY_API_URL = globalThis.location?.origin === 'http://127.0.0.1:5500'
+  ? 'http://127.0.0.1:4175/api/enquiries'
+  : '/api/enquiries';

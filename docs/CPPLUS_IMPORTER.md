@@ -2,22 +2,21 @@
 
 ## Overview
 
-The local importer searches the exact model on the official CP PLUS catalogue and displays the page title, description, table specifications, image candidates, and PDF links it can read from that page. An administrator reviews the preview and explicitly approves eligible product data. Approval updates the shared static catalogue at `js/data/products.json`; the public catalogue and detail pages read the same JSON data source.
+The local importer searches an exact model on the official CP PLUS catalogue and displays the product information it finds. An administrator reviews eligible product data before saving it to the local fallback catalogue at `js/data/products.json`. Hosted product records are managed in Products.
 
 The public website remains HTML, CSS, and vanilla JavaScript. A small optional Node.js utility is required only for official-site retrieval and approved local file writes. No framework, package manager, dependency install, or build step is used.
 
 ## Start the website and importer
 
 1. Open the project folder in VS Code and use **Go Live** on the root `index.html`.
-2. In a separate PowerShell window, set a private local admin token and start the utility:
+2. Configure the private operator token in the ignored root environment file and start the utility from the project root:
 
    ```powershell
-   $env:CPPLUS_ADMIN_TOKEN = 'use-a-long-random-local-secret'
-   node services/cpplus-importer.mjs
+   node --env-file=.env services/cpplus-importer.mjs
    ```
 
 3. Open `admin/product-import.html` through Live Server at `http://127.0.0.1:5500/admin/product-import.html`.
-4. Search one exact model or run the catalogue-driven 22-model queue. Enter the same token in the admin page only when importing an approved result.
+4. Start the local admin API and sign in as an active ADMIN or SUPER_ADMIN. Lookup and approval both recheck this session on the server. Search one exact model or run the queue for the current local catalogue. Approval also requires the local operator token.
 
 The service binds only to `127.0.0.1`, allows only the configured Live Server origin, permits official CP PLUS hosts, checks `robots.txt`, validates redirects, applies timeouts, serializes upstream requests with a minimum gap, and does not proxy arbitrary URLs. `CPPLUS_IMPORTER_ORIGIN` and `CPPLUS_IMPORTER_PORT` can be changed with environment variables when local ports differ. Do not expose this utility to a public network.
 
@@ -29,7 +28,7 @@ The token is not stored in source code or catalogue data. Do not commit it, shar
 - A result can be approved only when the exact model, product name, and a non-empty specification table were found and the model already exists in the catalogue.
 - Existing product IDs and category assignments are preserved. Existing specifications are merged with extracted fields, so absent source fields do not erase old data.
 - Approval is manual for each model. Failed or incomplete results are never written.
-- The JSON file is written to a temporary sibling then renamed into place. Public pages load this same JSON file with cache disabled, so a refresh displays imported names, descriptions, specifications, source links, and eligible datasheet links.
+- The JSON file is written to a temporary sibling then renamed into place. This changes the local static catalogue fallback. Manage hosted Supabase records through the Products page.
 - All table fields are retained as label/value specifications rather than being restricted to a camera-only schema.
 
 ## Images and datasheets

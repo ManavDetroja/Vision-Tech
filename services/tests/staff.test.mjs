@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { canManageStaff, routePermission, permittedStaffRoles } from '../api/permissions.mjs';
 import { invitationState, staffInput, inviteStaff } from '../api/staff-service.mjs';
-import { config } from '../api/config.mjs';
+import { config, invitationReadiness } from '../api/config.mjs';
 test('permission matrix prevents self edits and protects every Super Admin', () => {
   for (const role of ['SUPER_ADMIN', 'ADMIN', 'STAFF']) {
     const actor = { id: 'actor', role };
@@ -32,8 +32,70 @@ test('typed staff inputs reject markup, objects and privileged role requests', (
   for (const body of [{fullName:{},email:'x@example.invalid',role:'STAFF'},{fullName:'<script>',email:'x@example.invalid',role:'STAFF'},{fullName:'Employee',email:'x@example.invalid',role:'SUPER_ADMIN'}]) assert.throws(()=>staffInput(body));
   assert.deepEqual(staffInput({fullName:' Employee ',email:' PERSON@EXAMPLE.INVALID ',role:'STAFF'}),{fullName:'Employee',email:'person@example.invalid',role:'STAFF'});
 });
-test('unconfigured invitation delivery stops before Auth access', async () => {
-  const before=config.staffInvitationEmailConfigured;config.staffInvitationEmailConfigured=false;
-  try { await assert.rejects(inviteStaff({profile:{role:'SUPER_ADMIN'}},{fullName:'Employee',email:'employee@example.invalid',role:'STAFF',confirm:true}),e=>e.status===503&&e.code==='INVITATION_NOT_CONFIGURED'); }
-  finally {config.staffInvitationEmailConfigured=before;}
+test('invitation readiness requires approved template, allowlisted redirect, delivery, and secure production origin', () => {
+  const before = { ...config };
+  try {
+    config.appOrigin = 'https://staging.example.invalid';
+    config.staffInvitationTemplateApproved = true;
+    config.staffInvitationRedirectApproved = true;
+    config.staffInvitationDeliveryApproved = true;
+    config.staffInvitationRedirectUrl = 'https://staging.example.invalid/admin/accept-invitation.html';
+    assert.deepEqual(invitationReadiness(), {
+      enabled: true,
+      redirectUrl: config.staffInvitationRedirectUrl,
+      checks: { redirectApproved: true, redirectAllowlistApproved: true, templateApproved: true, deliveryApproved: true }
+    });
+    config.staffInvitationRedirectUrl = 'https://attacker.example.invalid/accept';
+    assert.equal(invitationReadiness().enabled, false);
+    config.staffInvitationRedirectUrl = 'https://staging.example.invalid/admin/accept-invitation.html';
+    config.staffInvitationRedirectApproved = false;
+    assert.equal(invitationReadiness().enabled, false);
+    config.staffInvitationRedirectApproved = true;
+    config.staffInvitationTemplateApproved = false;
+    assert.equal(invitationReadiness().enabled, false);
+    config.staffInvitationTemplateApproved = true;
+    config.staffInvitationDeliveryApproved = false;
+    assert.equal(invitationReadiness().enabled, false);
+    config.appOrigin = 'http://untrusted.invalid';
+    assert.equal(invitationReadiness().enabled, false);
+    config.appOrigin = 'http://127.0.0.1:5500';
+    config.production = true;
+    assert.equal(invitationReadiness().enabled, false);
+  } finally { Object.assign(config, before); }
+});
+test('unconfigured invitations stop before Auth access', async () => {
+  const before = { ...config };
+  const fetchBefore = globalThis.fetch;
+  let requests = 0;
+  globalThis.fetch = async () => { requests++; throw Error('Unexpected Auth request'); };
+  try {
+    config.appOrigin = 'https://staging.example.invalid';
+    config.staffInvitationTemplateApproved = false;
+    config.staffInvitationRedirectApproved = false;
+    config.staffInvitationDeliveryApproved = false;
+    config.staffInvitationRedirectUrl = '';
+    await assert.rejects(inviteStaff(
+      {profile:{role:'SUPER_ADMIN'},user:{email:'admin@example.invalid'}},
+      {fullName:'Employee',email:'employee@example.invalid',role:'STAFF',confirm:true}
+    ),e=>e.status===503&&e.code==='INVITATION_NOT_CONFIGURED');
+    assert.equal(requests,0);
+  } finally { Object.assign(config, before); globalThis.fetch = fetchBefore; }
+});
+test('a manager cannot invite their own signed-in address', async () => {
+  const before = { ...config };
+  const fetchBefore = globalThis.fetch;
+  let requests = 0;
+  globalThis.fetch = async () => { requests++; throw Error('Unexpected Auth request'); };
+  try {
+    config.appOrigin = 'https://staging.example.invalid';
+    config.staffInvitationTemplateApproved = true;
+    config.staffInvitationRedirectApproved = true;
+    config.staffInvitationDeliveryApproved = true;
+    config.staffInvitationRedirectUrl = 'https://staging.example.invalid/admin/accept-invitation.html';
+    await assert.rejects(inviteStaff(
+      {profile:{role:'SUPER_ADMIN'},user:{email:' Admin@Example.Invalid '}},
+      {fullName:'Administrator',email:'admin@example.invalid',role:'STAFF',confirm:true}
+    ),e=>e.status===409&&e.code==='CONFLICT');
+    assert.equal(requests,0);
+  } finally { Object.assign(config, before); globalThis.fetch = fetchBefore; }
 });

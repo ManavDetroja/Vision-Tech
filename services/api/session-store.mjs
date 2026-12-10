@@ -15,10 +15,11 @@ export function createSessionStore({ now = Date.now, max = 2000 } = {}) {
       entries.set(id, { ...data, kind, until: now() + lifetime, idleUntil: now() + Math.min(lifetime, 1800000) });
       return id;
     },
-    get(id, kind = 'admin') {
+    get(id, kind = 'admin', renewIdle = true) {
       prune(); const v = entries.get(id);
       if (!v || v.kind !== kind) return null;
-      v.idleUntil = Math.min(v.until, now() + 1800000); return v;
+      if (renewIdle) v.idleUntil = Math.min(v.until, now() + 1800000);
+      return v;
     },
     delete(id) { entries.delete(id); },
     revokeUser(userId) { for (const [id, v] of entries) if (v.userId === userId) entries.delete(id); }

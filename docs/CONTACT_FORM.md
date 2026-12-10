@@ -2,13 +2,13 @@
 
 ## Current status
 
-The Contact form targets same-origin `/api/enquiries`. A Node API reverse proxy is required; Live Server alone cannot save enquiries. Staging API and browser submission with email passed on 2026-11-16, with synthetic cleanup verified. Email is optional in the form/API and its approved staging RPC; no-email HTTP storage was verified after deployment. See [ENQUIRY_API_TEST_REPORT.md](ENQUIRY_API_TEST_REPORT.md) for the exact tested scope. No production deployment occurred.
+Hosted pages send enquiries to same-origin `/api/enquiries`. The local preview at `http://127.0.0.1:5500` sends enquiries to the existing loopback API on port 4175. Start both processes using the [local backend diagnostic and startup guide](LOCAL_BACKEND_DIAGNOSTIC_REPORT.md). Staging API and browser submission with email passed on 2026-11-16, with synthetic cleanup verified. Email is optional in the form/API and its approved staging RPC; no-email HTTP storage was verified after deployment. See [ENQUIRY_API_TEST_REPORT.md](ENQUIRY_API_TEST_REPORT.md) for the exact tested scope. No production deployment occurred.
 
 All public contact information switches in `js/data/contact-config.js` default to `false`; all associated values are blank. Do not enable a switch until the corresponding business detail and its publication are approved.
 
 ## Frontend integration interface
 
-When the API is deployed, set `PUBLIC_API_BASE_URL` to its HTTPS origin (or set `ENQUIRY_API_URL` directly to `/api/enquiries`). These are public URLs, not secrets. The frontend sends a JSON `POST` request with:
+The contact form uses `ENQUIRY_API_URL` first. It falls back to `PUBLIC_API_BASE_URL` plus `/api/enquiries` only when the enquiry URL is empty. The frontend sends a JSON `POST` request with:
 
 ```json
 {

@@ -1,6 +1,6 @@
 import { categories } from '../data/categories.js';
 import { products, catalogueUnavailable } from '../data/products.js';
-import { bindProductImageFallbacks, productImageMarkup, publicProductGalleryPaths, publicProductImagePath } from '../components/product-image.js';
+import { bindProductImageFallbacks, unavailablePhotoMarkup, productImageMarkup, displayGalleryPaths, publicProductImagePath } from '../components/product-image.js';
 import { officialSourceUrl, productEnquiryUrl } from '../components/product-content.js';
 import { ENQUIRY_API_URL, PUBLIC_API_BASE_URL } from '../data/contact-config.js';
 
@@ -73,11 +73,8 @@ function setProductMetadata(item, name, description) {
 }
 
 function productGalleryMarkup(item) {
-  const paths = publicProductGalleryPaths(item);
-  if (!paths.length) {
-    const category = categories.find((entry) => entry.id === item.categoryId);
-    return productImageMarkup(item, { fallback: `${category?.name || 'Security product'} · image pending` });
-  }
+  const paths = displayGalleryPaths(item);
+  if (!paths.length) return productImageMarkup(item);
 
   const model = escapeHtml(item.model);
   const thumbnailMarkup = paths.length > 1
@@ -93,7 +90,7 @@ function productGalleryMarkup(item) {
       <button class="product-gallery-open" type="button" data-gallery-open aria-label="Open larger product image for ${model}">
         <img class="product-gallery-main-image" src="${escapeHtml(paths[0])}" alt="${model} product image 1 of ${paths.length}" width="400" height="520" decoding="async" fetchpriority="high" data-gallery-main>
       </button>
-      <span class="product-gallery-fallback" data-gallery-fallback hidden>Product image unavailable</span>
+      <span class="product-gallery-fallback" data-gallery-fallback hidden>${unavailablePhotoMarkup()}</span>
       ${paths.length > 1 ? `<button class="product-gallery-nav is-previous" type="button" data-gallery-previous aria-label="Previous product image">‹</button><button class="product-gallery-nav is-next" type="button" data-gallery-next aria-label="Next product image">›</button>` : ''}
       <span class="product-gallery-zoom-hint" aria-hidden="true">Open larger image</span>
     </div>
@@ -103,7 +100,8 @@ function productGalleryMarkup(item) {
         <button class="product-gallery-close" type="button" data-gallery-close aria-label="Close image viewer">×</button>
         <div class="product-gallery-dialog-stage">
           <button class="product-gallery-nav is-previous" type="button" data-dialog-previous aria-label="Previous product image">‹</button>
-          <img class="product-gallery-dialog-image" src="${escapeHtml(paths[0])}" alt="${model} product image 1 of ${paths.length}" width="400" height="520" data-gallery-dialog-image>
+          <img class="product-gallery-dialog-image" alt="${model} product image 1 of ${paths.length}" width="400" height="520" data-gallery-dialog-image>
+          <span data-dialog-fallback hidden>${unavailablePhotoMarkup()}</span>
           <button class="product-gallery-nav is-next" type="button" data-dialog-next aria-label="Next product image">›</button>
         </div>
         <p class="product-gallery-dialog-count" data-gallery-count>Image 1 of ${paths.length}</p>
@@ -139,12 +137,16 @@ function bindProductGallery(root) {
     currentIndex = (index + items.length) % items.length;
     requestedPath = items[currentIndex].path;
     const alt = `${gallery.dataset.model} product image ${currentIndex + 1} of ${items.length}`;
-    mainImage.src = requestedPath;
+    if (mainImage.getAttribute('src') !== requestedPath) mainImage.src = requestedPath;
     mainImage.alt = alt;
     mainImage.hidden = false;
     fallback.hidden = true;
-    if (dialogImage) {
-      dialogImage.src = requestedPath;
+    if (dialog.open && dialogImage) {
+      if (dialogImage.getAttribute('src') !== requestedPath || dialogImage.hidden) {
+        dialogImage.hidden = false;
+        gallery.querySelector('[data-dialog-fallback]').hidden = true;
+        dialogImage.src = requestedPath;
+      }
       dialogImage.alt = alt;
     }
     if (count) count.textContent = `Image ${currentIndex + 1} of ${items.length}`;
@@ -167,16 +169,23 @@ function bindProductGallery(root) {
     if (!items.length) {
       mainImage.hidden = true;
       fallback.hidden = false;
-      openButton.disabled = true;
+      openButton.hidden = true;
+      gallery.querySelector('.product-gallery-zoom-hint').hidden = true;
+      if (dialog.open) dialog.close();
       gallery.querySelectorAll('[data-gallery-previous], [data-gallery-next], [data-dialog-previous], [data-dialog-next]').forEach((button) => { button.hidden = true; });
       gallery.querySelector('.product-gallery-thumbnails')?.setAttribute('hidden', '');
       return;
     }
-    showCurrent(Math.min(failedIndex, items.length - 1));
+    const selected = items.findIndex(item => item.path === requestedPath);
+    showCurrent(selected >= 0 ? selected : Math.min(failedIndex, items.length - 1));
   }
 
   mainImage.addEventListener('error', () => removeFailedImage(requestedPath));
-  dialogImage?.addEventListener('error', () => removeFailedImage(requestedPath));
+  dialogImage.addEventListener('error', () => {
+    if (!dialog.open) return;
+    dialogImage.hidden = true;
+    gallery.querySelector('[data-dialog-fallback]').hidden = false;
+  });
   gallery.querySelectorAll('[data-gallery-thumbnail] img').forEach((image) => {
     const path = image.closest('[data-gallery-thumbnail]')?.dataset.galleryPath;
     image.addEventListener('error', () => removeFailedImage(path), { once: true });
@@ -193,6 +202,7 @@ function bindProductGallery(root) {
   openButton.addEventListener('click', () => {
     if (typeof dialog.showModal === 'function') dialog.showModal();
     else dialog.setAttribute('open', '');
+    showCurrent(currentIndex);
     gallery.querySelector('[data-gallery-close]')?.focus();
   });
   gallery.querySelector('[data-gallery-close]')?.addEventListener('click', () => {
@@ -214,6 +224,7 @@ function bindProductGallery(root) {
     }
   });
   showCurrent(0);
+  if (mainImage.complete && !mainImage.naturalWidth) removeFailedImage(requestedPath);
 }
 
 function renderNotFound() {
@@ -244,8 +255,7 @@ function renderProduct(item) {
   const features = (isVerified || item.featureSource) && Array.isArray(item.features) ? item.features.filter(Boolean) : [];
   const name = item.officialName || item.name || `Model ${item.model}`;
   const description = item.description?.trim() || 'A model-specific description is not yet verified for this product.';
-  const canDisplayImage = productGalleryMarkup(item);
-  const imagePath = publicProductImagePath(item);
+  const gallery = productGalleryMarkup(item);
 
   const officialPage = officialSourceUrl(item.officialSourceUrls?.productPage);
   const datasheet = officialSourceUrl(item.datasheetSourceUrl);
@@ -265,8 +275,7 @@ function renderProduct(item) {
     <article class="product-detail-page" aria-labelledby="detail-title">
       <section class="detail-layout">
         <div class="detail-media-column">
-          <div class="product-art detail-art" aria-label="Product image area">${canDisplayImage}</div>
-          <p class="detail-image-note">${imagePath ? 'Product image' : 'Product image not yet available'}</p>
+          <div class="product-art detail-art" aria-label="Product image area">${gallery}</div>
         </div>
 
         <div class="detail-copy">
@@ -331,7 +340,7 @@ function renderProduct(item) {
         ${relatedProducts.length
           ? `<div class="related-product-grid">${relatedProducts.map((entry) => `
               <a class="related-product-card" href="product-details.html?model=${encodeURIComponent(entry.model)}">
-                ${productImageMarkup(entry, { className: 'related-product-image-frame', fallback: 'Product image pending' })}
+                ${productImageMarkup(entry, { className: 'related-product-image-frame' })}
                 <span class="related-product-category">${escapeHtml(entry.subcategory || category.name)}</span>
                 <strong>${escapeHtml(entry.officialName || entry.name || entry.model)}</strong>
                 <span class="related-product-model">${escapeHtml(entry.model)}</span>

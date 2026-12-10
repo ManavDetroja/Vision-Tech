@@ -13,11 +13,12 @@ assert.ok(workdir && cli, 'Set explicit disposable LOCAL workdir and CLI executa
 const local=JSON.parse(execFileSync(cli,['status','--workdir',workdir,'--output','json'],{encoding:'utf8',stdio:['ignore','pipe','pipe']}));
 assert.equal(new URL(local.API_URL).hostname,'127.0.0.1','LOCAL only');
 assert.equal(new URL(local.DB_URL).hostname,'127.0.0.1','LOCAL database only');
-Object.assign(config,{supabaseUrl:local.API_URL,publishableKey:local.PUBLISHABLE_KEY||local.ANON_KEY,secretKey:local.SECRET_KEY||local.SERVICE_ROLE_KEY,rateSecret:randomBytes(32).toString('hex'),trustedProxy:false,staffInvitationEmailConfigured:true,resendKey:''});
+Object.assign(config,{supabaseUrl:local.API_URL,publishableKey:local.PUBLISHABLE_KEY||local.ANON_KEY,secretKey:local.SECRET_KEY||local.SERVICE_ROLE_KEY,rateSecret:randomBytes(32).toString('hex'),trustedProxy:false,staffInvitationTemplateApproved:true,staffInvitationRedirectApproved:true,staffInvitationDeliveryApproved:true,staffInvitationRedirectUrl:'',resendKey:''});
 const marker=`vt-staff7-${randomUUID()}`, password=`Aa9!${randomBytes(24).toString('base64url')}`;
 const users=[], enquiries=[]; let passed=0, failed=false;
 const check=(name,value)=>{assert.ok(value,name);passed++;console.log(`PASS: ${name}`);};
 const server=createApiServer();await new Promise(r=>server.listen(0,'127.0.0.1',r));config.appOrigin=`http://127.0.0.1:${server.address().port}`;
+config.staffInvitationRedirectUrl=new URL('/admin/accept-invitation.html',config.appOrigin).href;
 async function api(path,{body,cookie='',method=body===undefined?'GET':'POST',origin=config.appOrigin}={}) {
  const r=await fetch(config.appOrigin+path,{method,headers:{Origin:origin,...(cookie?{Cookie:cookie}:{}),...(body?{'Content-Type':'application/json'}:{})},...(body?{body:JSON.stringify(body)}:{})});
  const data=await r.json();assert.ok(!JSON.stringify(data).includes(config.secretKey));assert.ok(!/"(?:access_token|refresh_token|hashed_token)"/.test(JSON.stringify(data)));

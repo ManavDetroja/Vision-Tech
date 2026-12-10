@@ -57,7 +57,8 @@ async function handle(req, res) {
   }
 
   if (!path.startsWith('/api/admin/')) return reply(res, 404, { error: 'Not found.' });
-  const actor = await actorFor(req, res); if (!actor) return;
+  const bellPoll = path === '/api/admin/notifications' && req.method === 'GET' && url.searchParams.get('view') === 'count';
+  const actor = await actorFor(req, res, roles, !bellPoll); if (!actor) return;
   const permission = routePermission(path, req.method);
   req.auditActor = actor; req.auditPermission = permission.name;
   if (!permission.roles.includes(actor.profile.role)) {
@@ -201,7 +202,8 @@ async function handle(req, res) {
   if (path === '/api/admin/activity' && req.method === 'GET') {
     const params = new URLSearchParams({ select: 'id,actor_id,action,entity_type,entity_id,details,created_at', order: 'created_at.desc', limit: '100' });
     const actorId = url.searchParams.get('actor');
-    if (actorId && /^[0-9a-f-]{36}$/i.test(actorId)) params.set('actor_id', `eq.${actorId}`);
+    if (actorId && !uuid(actorId)) return reply(res, 422, { error: 'Choose a valid activity actor.' });
+    if (actorId) params.set('actor_id', `eq.${actorId}`);
     const activity = await userRequest(`/rest/v1/admin_activity?${params}`);
     return reply(res, 200, { activity });
   }
