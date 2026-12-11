@@ -36,5 +36,6 @@ export function sessionId(req, kind = 'admin') {
 }
 export function sessionCookie(id = '', kind = 'admin') {
   const age = !id ? 0 : kind === 'admin' ? 28800 : kind === 'request' ? 1800 : 600;
-  return `${names[kind]}=${id}; HttpOnly; Path=/api; SameSite=Strict; Max-Age=${age}${config.production ? '; Secure' : ''}`;
+  const secure = config.production || config.appOrigin.startsWith('https://');
+  return `${names[kind]}=${id}; HttpOnly; Path=/api; SameSite=Strict; Max-Age=${age}${secure ? '; Secure' : ''}`;
 }

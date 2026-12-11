@@ -22,6 +22,6 @@ for(const entry of await readdir(root,{withFileTypes:true})){
   if(entry.isFile() && /\.html$/.test(entry.name)) await copy(entry.name);
 }
 for(const [dir,pattern] of [['admin',/\.html$/],['css',/\.css$/],['js',/\.js$/],
-  ['assets/icons',/\.(svg|png|ico)$/],['assets/images/logo',/\.(jpeg|png|ico)$/],
+  ['assets/icons',/\.(svg|png|ico)$/],['assets/images/logo',/\.(jpe?g|png|webp|svg|ico)$/],
   ['assets/images/hero',/\.(jpe?g|png|webp)$/],['assets/images/services',/\.(jpe?g|png|webp)$/]]) await include(dir,pattern);
 console.log('Static site packaged. Route /api to the backend on the same origin.');

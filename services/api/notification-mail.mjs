@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { config } from './config.mjs';
 import { sb } from './supabase.mjs';
+import { emailProviderReadiness, sendEmail, validSender } from './email-provider.mjs';
 import { HttpError } from './http.mjs';
 
 const service = {service:true};
@@ -63,7 +64,20 @@ async function update(job,body) {
   });
   if(rows.length!==1) throw new Error('Delivery lease lost');
 }
+function notificationDeliveryReady() {
+  let dashboard;
+  try { dashboard = new URL(config.adminUrl); } catch { /* validated below */ }
+  return emailProviderReadiness({purpose:'notification'}).ready && validSender(config.emailFrom) &&
+    mailbox(config.enquiryNotificationEmail) && dashboard?.origin===config.appOrigin &&
+    !dashboard?.username && !dashboard?.password &&
+    (dashboard.protocol==='https:' || (dashboard.protocol==='http:' && ['localhost','127.0.0.1'].includes(dashboard.hostname)));
+}
 export async function processDelivery(outboxId=null) {
+  // Check before claiming a durable row so a disabled or local-test provider cannot
+  // change any queued job as a side effect of an admin retry.
+  if (!notificationDeliveryReady()) {
+    return outboxId ? { accepted: false, state: 'PENDING' } : null;
+  }
   const jobs=await sb('/rest/v1/rpc/claim_notification_delivery',{service:true,method:'POST',body:{p_outbox:outboxId}});
   const job=jobs[0];
   if(!job) {
@@ -73,16 +87,18 @@ export async function processDelivery(outboxId=null) {
     return {accepted:old.status==='SENT'};
   }
   const finish=async(state,reason,providerId=null)=>{
+    if (state === 'PENDING' && job.attempts >= 6) state = 'REVIEW';
     const delay=Math.min(3600,60*2**Math.min(6,job.attempts-1));
     await update(job,{lease:null,state,last_error:reason,provider_id:providerId,next_attempt:new Date(Date.now()+delay*1000).toISOString()});
     return {accepted:state==='ACCEPTED',state};
   };
+  if(job.attempts>6) return finish('REVIEW','Delivery attempt limit reached. Reconcile before sending.');
   if(job.first_send && Date.now()-Date.parse(job.first_send)>=23*3600000)
     return finish('REVIEW','Provider retry window expired. Reconcile before sending.');
   let payload;
   try {
     const url=new URL(config.adminUrl);
-    if(!config.resendKey || !config.emailFrom || url.origin!==config.appOrigin || url.username || url.password ||
+    if(!validSender(config.emailFrom) || url.origin!==config.appOrigin || url.username || url.password ||
       !(url.protocol==='https:' || (url.protocol==='http:' && ['localhost','127.0.0.1'].includes(url.hostname)))) throw new Error('Configuration');
     payload=await envelope(job,url);
   } catch {return finish('PENDING','Recipient, provider or dashboard configuration unavailable.');}
@@ -90,15 +106,20 @@ export async function processDelivery(outboxId=null) {
   const fingerprint=createHash('sha256').update(JSON.stringify(payload)).digest('hex');
   if(job.fingerprint && job.fingerprint!==fingerprint) return finish('REVIEW','Message changed after an earlier attempt.');
   await update(job,{first_send:job.first_send || new Date().toISOString(),fingerprint});
-  let result;
   try {
-    result=await fetch('https://api.resend.com/emails',{method:'POST',redirect:'error',signal:AbortSignal.timeout(8000),
-      headers:{Authorization:'Bearer '+config.resendKey,'Content-Type':'application/json','Idempotency-Key':'visiontech-notification-'+job.id},
-      body:JSON.stringify(payload)});
-  } catch {return finish('PENDING','Provider connection unconfirmed.');}
-  const data=await result.json().catch(()=>null);
-  if(result.ok && typeof data?.id==='string' && data.id) return finish('ACCEPTED',null,data.id);
-  return finish(result.status===409?'REVIEW':'PENDING','Provider response '+result.status+'; acceptance unconfirmed.');
+    const result=await sendEmail(payload,{purpose:'notification',idempotencyKey:'visiontech-notification-'+job.id});
+    return finish('ACCEPTED',null,result.id);
+  } catch (error) {
+    if (error?.ambiguous) return finish('REVIEW','Provider acceptance could not be confirmed. Reconcile before sending again.');
+    return finish('PENDING','Provider delivery was not accepted.');
+  }
+}
+export function notificationWorkerEnabled() {
+  if (process.env.NOTIFICATION_WORKER_ENABLED !== 'true') return false;
+  if (!notificationDeliveryReady()) {
+    throw Error('Notification worker requires approved sender, recipient, provider and dashboard configuration.');
+  }
+  return true;
 }
 export function startNotificationWorker() {
   let busy=false;

@@ -1,6 +1,5 @@
 import { previewPhotos } from '../data/preview-media.js';
-import { PUBLIC_API_BASE_URL } from '../data/contact-config.js';
-import { companionOrigin } from '../data/public-content.js';
+import { catalogueOrigin } from '../data/public-content.js';
 
 const mediaId = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
 const pageRoot = new URL('../../', import.meta.url);
@@ -13,14 +12,15 @@ function publishedPaths(product) {
 
 // Canonical metadata must never contain a workstation URL or an archive path.
 export function publicProductImagePath(product) {
-  return publishedPaths(product)[0] || '';
+  const path = publishedPaths(product)[0];
+  if (!path) return '';
+  return catalogueOrigin.startsWith('https://') ? catalogueOrigin + path : path;
 }
 
 export function displayGalleryPaths(product) {
   const approved = publishedPaths(product);
   if (approved.length) {
-    const origin = PUBLIC_API_BASE_URL || companionOrigin;
-    return approved.map(path => origin + path);
+    return approved.map(path => catalogueOrigin + path);
   }
   return previewPhotos(product).map(path => new URL(path, pageRoot).href);
 }

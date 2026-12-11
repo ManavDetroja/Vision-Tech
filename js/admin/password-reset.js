@@ -1,4 +1,4 @@
-import { ADMIN_API_BASE_URL } from '../data/admin-config.js';
+import { ADMIN_API_BASE_URL, STATIC_ADMIN_HOST, STATIC_ADMIN_MESSAGE } from '../data/admin-config.js';
 import { bindPasswordControls } from './password-controls.js';
 
 const form = document.querySelector('#password-reset-form');
@@ -14,6 +14,7 @@ if (location.search || location.hash) history.replaceState(null, '', location.pa
 bindPasswordControls();
 button.disabled = true;
 async function request(path, body) {
+  if (STATIC_ADMIN_HOST) throw new Error(STATIC_ADMIN_MESSAGE);
   const response = await fetch(`${base}${path}`, { method: 'POST', credentials: 'include',
     headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
     signal: AbortSignal.timeout(15000), redirect: 'error', referrerPolicy: 'no-referrer' });
@@ -22,6 +23,7 @@ async function request(path, body) {
   return data;
 }
 async function prepare() {
+  if (STATIC_ADMIN_HOST) { button.disabled = true; status.textContent = STATIC_ADMIN_MESSAGE; return; }
   if (!code && !tokenHash) { status.textContent = 'This reset link is missing or invalid. Request a new reset email.'; return; }
   status.textContent = 'Verifying reset link…';
   try {

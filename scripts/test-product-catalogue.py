@@ -6,6 +6,7 @@ Uses the existing Playwright installation and browser. No frontend build require
 import argparse
 import functools
 import json
+import os
 import threading
 from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
 from pathlib import Path
@@ -64,13 +65,19 @@ def run(output):
 
     try:
         with sync_playwright() as playwright:
-            browser = playwright.chromium.launch(headless=True)
+            browser = playwright.chromium.launch(headless=True, executable_path=os.environ.get('VT_BROWSER_EXECUTABLE'))
             context = browser.new_context(viewport={'width': 1440, 'height': 1000}, reduced_motion='reduce')
             context.route('**/*', lambda route: route.continue_() if urlparse(route.request.url).hostname in ['127.0.0.1', 'localhost'] else route.abort())
+            # Model the HTML fallback used by a static preview with no API. Never forward a form submission.
+            context.route(base+'/api/public/*', lambda route: route.fulfill(status=200, content_type='text/html', body='<html></html>'))
             page = context.new_page()
             page.on('pageerror', lambda error: results['consoleErrors'].append(str(error)))
-            page.on('console', lambda message: results['consoleErrors'].append(message.text) if message.type == 'error' else None)
-            page.on('response', lambda response: results['networkFailures'].append({'url': response.url, 'status': response.status}) if response.status >= 400 else None)
+            def expected_failure(url, status):
+                return url == base+'/api/enquiries/code' and status == 503
+            page.on('console', lambda message: results['consoleErrors'].append(message.text) if message.type == 'error' and not
+                    (message.location.get('url') == base+'/api/enquiries/code' and '503' in message.text) else None)
+            page.on('response', lambda response: results['networkFailures'].append({'url': response.url, 'status': response.status}) if
+                    response.status >= 400 and not expected_failure(response.url, response.status) else None)
             page.on('requestfailed', lambda request: results['networkFailures'].append({'url': request.url, 'error': request.failure}) if request.failure != 'net::ERR_ABORTED' else None)
             check('19 unique exact model records; removed models absent', len(products) == 19 and len({p['model'] for p in products}) == 19 and not set(REMOVED) & {p['model'] for p in products})
             go(page, 'products.html')
@@ -78,8 +85,8 @@ def run(output):
             check('All 19 catalogue cards render', page.locator('#product-grid .product-card').count() == 19)
             page.locator('[data-product-image]').evaluate_all("images => images.forEach(image => image.loading = 'eager')")
             page.wait_for_function("[...document.querySelectorAll('[data-product-image]')].every(image => image.complete && image.naturalWidth > 0)")
-            check('19 catalogue photographs load and use contain', page.locator('[data-product-image]').count() == 19 and page.locator('[data-product-image]').evaluate_all("images => images.every(image => getComputedStyle(image).objectFit === 'contain')"))
-            check('No removed-model placeholders remain', page.locator('#product-grid [data-product-image-placeholder]').count() == 0)
+            check('18 mapped catalogue photographs load and use contain', page.locator('#product-grid [data-product-image]').count() == 18 and page.locator('[data-product-image]').evaluate_all("images => images.every(image => getComputedStyle(image).objectFit === 'contain')"))
+            check('CP-E31Q alone shows a labelled placeholder', page.locator('#product-grid .photo-unavailable').count() == 1 and page.locator('[data-model="CP-E31Q"] .photo-unavailable').is_visible())
             check('Catalogue image bounds prevent clipping', images_fit(page))
             page.screenshot(path=str(output/'catalogue-desktop.png'), full_page=True)
             for product in products:
@@ -104,14 +111,14 @@ def run(output):
                     for index, path in enumerate(paths):
                         if len(paths) > 1:
                             page.locator('[data-gallery-thumbnail]').nth(index).click()
-                        page.wait_for_function("path => { const im = document.querySelector('[data-gallery-main]'); return im && im.getAttribute('src') === path && im.complete && im.naturalWidth > 0 && !im.hidden; }", arg=path)
+                        page.wait_for_function("path => { const im = document.querySelector('[data-gallery-main]'); return im && im.src === new URL(path,document.baseURI).href && im.complete && im.naturalWidth > 0 && !im.hidden; }", arg=path)
                         row['galleryImages'].append({'path': path, 'loaded': True, 'selected': True})
                     page.locator('[data-gallery-open]').click()
                     row['lightbox'] = page.locator('[data-gallery-dialog]').is_visible()
                     page.keyboard.press('Escape')
                     row['lightbox'] = row['lightbox'] and not page.locator('[data-gallery-dialog]').is_visible()
                 else:
-                    row['placeholderVisible'] = page.locator('.detail-art [data-product-image-placeholder]').is_visible()
+                    row['placeholderVisible'] = page.locator('.detail-art .photo-unavailable').is_visible()
                 related = page.locator('.related-product-card').evaluate_all("links => links.map(link => link.getAttribute('href'))")
                 expected = {p['model'] for p in products if p['categoryId'] == product['categoryId'] and p['id'] != product['id']}
                 row['relatedProducts'] = set(href.split('model=')[1] for href in related) == expected
@@ -156,7 +163,7 @@ def run(output):
             check('Clear all filters restores 19', page.locator('.product-card').count()==19)
             go(page,'product-details.html?model=UNKNOWN-MODEL')
             check('Unknown route and noindex', page.get_by_role('heading',name='Product not found').is_visible() and page.locator('meta[name="robots"]').get_attribute('content')=='noindex')
-            # Form validation is local only: no POST request or customer persistence.
+            # Intercept the OTP request in the browser. No POST reaches a backend.
             go(page,'contact.html?type=product&model=CP-E21Q')
             page.locator('#contact-submit').click()
             check('Empty form validation', page.locator('[aria-invalid="true"]').count()>0)
@@ -165,8 +172,15 @@ def run(output):
             page.locator('#contact-phone').fill('1234567890')
             page.locator('#contact-message').fill('Synthetic local validation test; never submitted to a backend.')
             page.locator('#contact-consent').check()
-            page.locator('#contact-submit').click()
-            check('Unconfigured form reports nothing transmitted', 'Nothing was transmitted or saved' in page.locator('#contact-form-status').inner_text())
+            code_requests = []
+            def unavailable_mail(route):
+                code_requests.append(route.request.method)
+                route.fulfill(status=503, content_type='application/json', body='{"error":"Fixture mail unavailable"}')
+            page.route(base+'/api/enquiries/code', unavailable_mail)
+            with page.expect_response(lambda r: r.url == base+'/api/enquiries/code'):
+                page.locator('#contact-submit').click()
+            page.get_by_text('Fixture mail unavailable', exact=True).wait_for()
+            check('Unavailable verification preserves enquiry form', code_requests == ['POST'] and page.locator('#contact-name').input_value() == 'Catalogue QA')
             for width,height in [(1440,1000),(768,1024),(390,844)]:
                 page.set_viewport_size({'width':width,'height':height})
                 for route in ['products.html','product-details.html?model=CP-UNC-DA21L3C-Q','product-details.html?model=CP-SL06K','contact.html?type=product&model=CP-E31Q']:
@@ -205,13 +219,13 @@ def run(output):
             failure_page.route('**/assets/images/products/**',lambda route:route.fulfill(status=404,body='Intentional QA missing image'))
             go(failure_page,'products.html')
             failure_page.locator('[data-product-image]').evaluate_all("images => images.forEach(image => image.loading = 'eager')")
-            failure_page.wait_for_function("document.querySelectorAll('.product-image-frame.is-unavailable').length === 19")
-            check('All failed card images show fallbacks',failure_page.locator('.product-image-frame.is-unavailable').count()==19)
-            check('Failed image elements hidden',failure_page.locator('[data-product-image]').evaluate_all("images => images.every(image => getComputedStyle(image).display === 'none')"))
+            failure_page.wait_for_function("document.querySelectorAll('#product-grid .photo-unavailable').length === 19")
+            check('All failed card images show fallbacks',failure_page.locator('#product-grid .photo-unavailable').count()==19)
+            check('Failed card image elements removed',failure_page.locator('#product-grid [data-product-image]').count()==0)
             go(failure_page,'product-details.html?model=CP-UNC-DA21L3C-Q')
             failure_page.locator('[data-gallery-fallback]').wait_for(state='visible')
             check('Failed gallery fallback visible',failure_page.locator('[data-gallery-fallback]').is_visible())
-            check('Failed gallery cannot open',failure_page.locator('[data-gallery-open]').is_disabled())
+            check('Failed gallery cannot open',failure_page.locator('[data-gallery-open]').is_hidden())
             browser.close()
     except Exception as exc:
         results['fatalError']=str(exc)

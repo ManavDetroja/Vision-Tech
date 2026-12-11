@@ -6,7 +6,7 @@ export function updateBell(unread) {
   badge.closest('a').setAttribute('aria-label','Notifications, '+unread+' unread');
 }
 
-export async function renderNotifications({api,view,heading,esc,date,toast}) {
+export async function renderNotifications({api,view,heading,esc,date,toast,profile}) {
   let page=1;
   async function load() {
     view.innerHTML='<p role="status">Loading notifications…</p>';
@@ -24,6 +24,25 @@ export async function renderNotifications({api,view,heading,esc,date,toast}) {
         '<p id="notification-feedback" role="status"></p>'+
         (entries?'<div class="admin-record-list">'+entries+'</div>':'<p class="admin-empty">No notifications on this page.</p>')+
         '<nav class="dash-actions" aria-label="Notification history pages"><button class="button button-outline" data-prev '+(page===1?'disabled':'')+'>Previous</button><span>Page '+page+'</span><button class="button button-outline" data-next '+(!result.hasMore?'disabled':'')+'>Next</button></nav>';
+      if (['ADMIN','SUPER_ADMIN'].includes(profile?.role)) {
+        const delivery = document.createElement('p');
+        delivery.setAttribute('role', 'status');
+        view.querySelector('#notification-feedback').after(delivery);
+        delivery.textContent = 'Checking email delivery…';
+        api('/api/admin/email-outbox/summary').then(({pending, review, reviewJobs}) => {
+          delivery.textContent = 'Email delivery: ' + pending + ' pending, ' + review + ' requiring review.';
+          if (reviewJobs?.length) {
+            const list = document.createElement('ul');
+            list.setAttribute('aria-label', 'Recent email jobs requiring review');
+            for (const job of reviewJobs) {
+              const item = document.createElement('li');
+              item.textContent = 'Job ' + job.id + ' · ' + job.attempts + ' attempts';
+              list.append(item);
+            }
+            delivery.after(list);
+          }
+        }).catch(() => { delivery.textContent = 'Email delivery status is temporarily unavailable.'; });
+      }
       async function mark(button,path) {
         button.disabled=true;
         try { await api(path,{method:'POST'}); await load(); toast('Notifications updated.'); }

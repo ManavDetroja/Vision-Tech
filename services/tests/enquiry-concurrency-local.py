@@ -1,9 +1,11 @@
 """Run against the disposable vt-p10a-local Docker project after both pending migrations."""
+import argparse
 import os
 import subprocess
 import time
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
+from pathlib import Path
 from uuid import uuid4
 
 
@@ -165,8 +167,29 @@ def exercise(db, staff, manager, new_owner, enquiry, actors):
 def main():
     if not __debug__:
         raise RuntimeError("Run with Python assertions enabled")
-    require_local_docker()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--cluster", type=Path, help="Native disposable PGDATA, instead of the dedicated Docker fixture")
+    parser.add_argument("--port", type=int)
+    parser.add_argument("--psql", type=Path)
+    args = parser.parse_args()
+    if args.cluster:
+        if not args.port or not args.psql:
+            parser.error("Native rehearsal requires --psql and --port")
+        data = args.cluster.resolve()
+        identity = (data / "postmaster.pid").read_text().splitlines()
+        assert Path(identity[1]).resolve() == data and int(identity[3]) == args.port, "Postmaster identity mismatch"
+        for key in tuple(os.environ):
+            if key.startswith("PG"):
+                del os.environ[key]
+        PSQL[:] = [str(args.psql.resolve()), "-XqAtw", "-h", "127.0.0.1", "-p", str(args.port), "-U", "postgres",
+                   "-d", "vt_enquiry_race_test"]
+    else:
+        require_local_docker()
     with connection() as db:
+        if args.cluster:
+            assert Path(db.run("show data_directory")[0]).resolve() == data
+            assert db.run("select inet_server_addr(),inet_server_port(),current_database()") == [
+                f"127.0.0.1|{args.port}|vt_enquiry_race_test"]
         guard(db)
         actors = {key: str(uuid4()) for key in ("STAFF","OTHER","ADMIN","SUPER_ADMIN")}
         ids = ",".join(f"'{u}'" for u in actors.values())

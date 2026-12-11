@@ -4,7 +4,7 @@ import { renderEnquiryList, renderEnquiryRecord } from './enquiries.js';
 import { dashboardMarkup } from './dashboard.js';
 import { renderStaff } from './staff.js';
 import { bindPasswordControls } from './password-controls.js';
-import { ADMIN_API_BASE_URL } from '../data/admin-config.js';
+import { ADMIN_API_BASE_URL, STATIC_ADMIN_HOST, STATIC_ADMIN_MESSAGE } from '../data/admin-config.js';
 import { bindProductImageFallbacks } from '../components/product-image.js';
 import { initializeThemeToggle } from '../features/theme.js';
 
@@ -17,7 +17,15 @@ const date = (v) => v ? new Intl.DateTimeFormat(undefined, { dateStyle: 'medium'
 const toast = (message, error = false) => { const n = document.querySelector('#admin-toast'); if (n) { n.textContent = message; n.className = `admin-toast${error ? ' is-error' : ''}`; n.hidden = false; setTimeout(() => { n.hidden = true; }, 5000); } };
 
 async function api(path, options = {}) {
-  const response = await fetch(`${base}${path}`, { credentials: 'include', signal: AbortSignal.timeout(15000), redirect: 'error', ...options, headers: { ...(options.body ? { 'Content-Type': 'application/json' } : {}), ...(options.headers || {}) } });
+  let response;
+  try {
+    response = await fetch(`${base}${path}`, { credentials: 'include', signal: AbortSignal.timeout(15000), redirect: 'error',
+      ...options, headers: { ...(options.body ? { 'Content-Type': 'application/json' } : {}), ...(options.headers || {}) } });
+  } catch {
+    throw new Error(base === 'http://127.0.0.1:4175'
+      ? 'The local API could not be reached on port 4175. Start the local enquiry API and retry.'
+      : 'The admin service could not be reached. Please try again.');
+  }
   const data = await response.json().catch(() => null);
   if (page !== 'login' && (response.status === 401 || (response.status === 403 && data?.code === 'ACCOUNT_DISABLED'))) {
     app?.replaceChildren();
@@ -33,7 +41,10 @@ function renderLogin() {
   bindPasswordControls();
   const form = document.querySelector('#admin-login-form');
   if (!form) return;
-  const restoration = api('/api/auth/session').then(() => { location.replace('dashboard.html'); return true; }).catch(() => false);
+  const restoration = api('/api/auth/session').then(() => { location.replace('dashboard.html'); return true; }).catch(error => {
+    if (error.status !== 401) document.querySelector('#admin-login-status').textContent = error.message;
+    return false;
+  });
   form.addEventListener('submit', async (event) => {
     event.preventDefault();
     if (!form.reportValidity()) return;
@@ -43,6 +54,7 @@ function renderLogin() {
     catch (error) { status.textContent = error.message; form.password.value = ''; }
     finally { button.disabled = false; button.textContent = 'Sign in'; form.removeAttribute('aria-busy'); }
   });
+  form.querySelector('button[type="submit"]').disabled = false;
   const loginStatus = document.querySelector('#admin-login-status');
   if (new URLSearchParams(location.search).has('expired')) loginStatus.textContent = 'Your session expired. Please sign in again.';
   if (new URLSearchParams(location.search).has('disabled')) loginStatus.textContent = 'This account is disabled or not authorized. Contact your administrator.';
@@ -123,7 +135,7 @@ async function renderGeneric() {
     render();
     return;
   }
-  if (page === 'notifications') return renderNotifications({api,view,heading,esc,date,toast});
+  if (page === 'notifications') return renderNotifications({api,view,heading,esc,date,toast,profile:currentProfile});
   if (page === 'activity') {
     const actorId = new URLSearchParams(location.search).get('actor');
     const data = await api(`/api/admin/activity${actorId ? `?actor=${encodeURIComponent(actorId)}` : ''}`);
@@ -138,6 +150,11 @@ async function renderGeneric() {
 }
 
 async function boot() {
+  if (STATIC_ADMIN_HOST) {
+    const target = app || document.querySelector('#admin-login');
+    target.innerHTML = `<section class="admin-login-card"><h1>Staff sign-in</h1><p>${esc(STATIC_ADMIN_MESSAGE)}</p><a href="../index.html">Back to website</a></section>`;
+    return;
+  }
   if (page === 'login') { initializeThemeToggle(document); renderLogin(); return; }
   try { const { profile } = await api('/api/auth/session'); currentProfile = profile; shell(profile); }
   catch (error) {

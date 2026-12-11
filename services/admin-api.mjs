@@ -1,7 +1,8 @@
-import { attachPublishedMedia, servePhoto } from './api/product-media.mjs';
+import { publicCatalogue } from './api/public-catalogue.mjs';
+import { publicSiteContent } from './api/public-site-content.mjs';
 import { productManagement } from './api/product-management.mjs';
 import { services as serviceDefinitions } from '../js/data/services.js';
-import { processDelivery, startNotificationWorker } from './api/notification-mail.mjs';
+import { processDelivery, notificationWorkerEnabled, startNotificationWorker } from './api/notification-mail.mjs';
 import { config, missingConfig } from './api/config.mjs';
 import { listEnquiries, positivePage } from './api/enquiry-query.mjs';
 import { uuid } from './api/staff-service.mjs';
@@ -33,28 +34,16 @@ async function handle(req, res) {
   if (req.method === 'OPTIONS') { res.writeHead(204); return res.end(); }
   const url = new URL(req.url, 'http://api.local'); const path = url.pathname;
   if (await publicRoutes(req, res, path)) return;
+  if (path === '/api/public/products') return publicCatalogue(req, res);
+  if (path.startsWith('/api/public/product-images/')) {
+    return publicCatalogue(req, res, path.slice('/api/public/product-images/'.length));
+  }
+  if (path === '/api/public/services' || path === '/api/public/contact-settings') return publicSiteContent(req, res, path.split('/').pop());
   if (missingConfig().length) return reply(res, 503, { error: 'Admin API is not configured.' });
 
-  if(path.startsWith('/api/public/product-images/') && req.method==='GET') return servePhoto(res,path.slice('/api/public/product-images/'.length));
   if (await invitationRoutes(req, res, path)) return;
   if (await authRoutes(req, res, path)) return;
-  if (path === '/api/public/products' && req.method === 'GET') {
-    const records=[];
-    for(let offset=0;;offset+=100){
-      const batch=await sb('/rest/v1/products?select=record&is_visible=eq.true&order=model.asc&limit=100&offset='+offset);
-      records.push(...batch);
-      if(batch.length<100)break;
-    }
-    return reply(res, 200, { products: await attachPublishedMedia(records) });
-  }
-  if (path === '/api/public/services' && req.method === 'GET') {
-    const records = await sb('/rest/v1/service_content?select=record&is_visible=eq.true&order=id.asc');
-    return reply(res, 200, { services: records.map((row) => row.record) });
-  }
-  if (path === '/api/public/contact-settings' && req.method === 'GET') {
-    const settings = await sb('/rest/v1/rpc/public_contact_settings', { method: 'POST', body: {} });
-    return reply(res, 200, settings || {});
-  }
+
 
   if (!path.startsWith('/api/admin/')) return reply(res, 404, { error: 'Not found.' });
   const bellPoll = path === '/api/admin/notifications' && req.method === 'GET' && url.searchParams.get('view') === 'count';
@@ -192,6 +181,16 @@ async function handle(req, res) {
     await userRequest('/rest/v1/rpc/admin_mark_notification_read', { method: 'POST', body: { p_notification_id: readRoute[1] } });
     return reply(res, 200, { read: true });
   }
+  if (path === '/api/admin/email-outbox/summary' && req.method === 'GET') {
+    // The manager-only route returns counts. Queue payloads and addresses stay private.
+    const counts = await Promise.all(['PENDING', 'REVIEW'].map(state =>
+      sb('/rest/v1/notification_delivery?select=id&state=eq.' + state, { service: true, exactCount: true })));
+    const result = { pending: counts[0], review: counts[1] };
+    if (actor.profile.role === 'SUPER_ADMIN' && result.review > 0) {
+      result.reviewJobs = await sb('/rest/v1/notification_delivery?state=eq.REVIEW&select=id,attempts,next_attempt&order=next_attempt.desc,id&limit=25', { service: true });
+    }
+    return reply(res, 200, result);
+  }
   const retryRoute = path.match(/^\/api\/admin\/email-outbox\/([0-9a-f-]{36})\/retry$/i);
   if (retryRoute && req.method === 'POST') {
     if (!uuid(retryRoute[1])) return reply(res,422,{error:'Invalid delivery ID.'});
@@ -266,7 +265,7 @@ export function createApiServer(beforeApi) {
 const server = createApiServer();
 
 if (process.argv[1] && new URL(import.meta.url).pathname.toLowerCase() === new URL(`file://${process.argv[1].replaceAll('\\', '/')}`).pathname.toLowerCase()) {
-  if (!missingConfig().length) server.once('listening', () => server.once('close', startNotificationWorker()));
+  if (!missingConfig().length && notificationWorkerEnabled()) server.once('listening', () => server.once('close', startNotificationWorker()));
   server.listen(config.port, '127.0.0.1', () => console.log(`VisionTech API listening on 127.0.0.1:${config.port}${missingConfig().length ? ` (not configured: ${missingConfig().join(', ')})` : ''}`));
 }
 export { handle, supabaseHeaders, validateEnquiry };

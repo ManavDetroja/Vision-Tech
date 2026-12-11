@@ -36,14 +36,36 @@ export async function registerPhoto(model, original, type, jpeg, width, height, 
   return asset;
 }
 
+// Expose the fields used by the storefront, keeping internal editorial and media details private.
+const publicFields = [
+  'name', 'officialName', 'brand', 'subcategory', 'resolutionMp', 'description',
+  'shortDescription', 'featured', 'priceLabel', 'features', 'featureSource', 'specifications',
+  'specificationEvidence', 'researchIssues', 'applications', 'verification', 'verifiedOn',
+  'officialSourceUrls', 'datasheetSourceUrl', 'seoTitle', 'seoDescription'
+];
+
 export async function attachPublishedMedia(records) {
-  const permitted = new Set();
-  for(let offset=0; ;offset+=100) {
-    const ids=await sb('/rest/v1/published_product_media?select=id&order=id&limit=100&offset='+offset);
-    for(const row of ids) permitted.add(row.id);
-    if(ids.length<100) break;
+  const owners = new Map();
+  if (records.some(({record}) => record.mediaIds?.length)) {
+    try {
+      for (let offset = 0; ; offset += 100) {
+        const page = await sb('/rest/v1/published_product_media?select=id,model&order=id&limit=100&offset=' + offset);
+        for (const row of page) owners.set(row.id, row.model);
+        if (page.length < 100) break;
+      }
+    } catch {
+      owners.clear();
+      console.warn('[catalogue] Published media lookup unavailable. Withholding photographs.');
+    }
   }
-  return records.map(({record}) => ({...record,publishedMedia:(record.mediaIds||[]).filter(id=>permitted.has(id))}));
+  return records.map(({id, model, category_id, record}) => {
+    const product = { id, model, categoryId: category_id };
+    for (const field of publicFields) {
+      if (Object.hasOwn(record, field)) product[field] = record[field];
+    }
+    const selected = record.mediaIds ?? [];
+    return {...product, hasSelectedMedia: selected.length > 0, publishedMedia: selected.filter(id => owners.get(id) === model)};
+  });
 }
 
 export async function servePhoto(res, id, manager=false) {
@@ -52,6 +74,7 @@ export async function servePhoto(res, id, manager=false) {
     const permitted=await sb('/rest/v1/published_product_media?select=id&id=eq.'+id);
     if(!permitted.length) return reply(res,404,{error:'Image unavailable.'});
   }
+  if (!config.secretKey) throw new HttpError(503, 'MEDIA_CONFIGURATION', 'Photograph temporarily unavailable.');
   const [row]=await sb('/rest/v1/product_media?select=model,jpeg_sha&id=eq.'+id,{service:true});
   if(!row) return reply(res,404,{error:'Image unavailable.'});
   const result=await storage('GET',row.model+'/jpeg/'+row.jpeg_sha);

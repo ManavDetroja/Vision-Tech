@@ -26,16 +26,16 @@
         <p class="eyebrow">Private administration</p>
         <h1 id="admin-login-title">Sign in to the admin dashboard.</h1>
         <p>Use your individual authorized staff account. Access is checked by the private API and database policies.</p>
-        <form id="admin-login-form" class="admin-form">
+        <form id="admin-login-form" class="admin-form" method="post">
           <label for="admin-email">Work email</label>
           <input id="admin-email" name="email" type="email" autocomplete="username" maxlength="254" required>
           <label for="admin-password">Password</label>
           <div class="admin-password-field"><input id="admin-password" name="password" type="password" autocomplete="current-password" maxlength="256" required><button class="admin-password-toggle" type="button" data-password-toggle="admin-password" aria-controls="admin-password" aria-pressed="false">Show password</button></div>
           <p id="admin-login-status" class="admin-status" role="status" aria-live="polite"></p>
-          <button class="button button-primary" type="submit">Sign in</button>
+          <button class="button button-primary" type="submit" disabled>Sign in</button>
         </form>
         <button class="admin-reset-toggle" id="show-password-reset" type="button" aria-expanded="false" aria-controls="password-reset-request">Forgot your password?</button>
-        <form id="password-reset-request" class="admin-form admin-reset-form" hidden>
+        <form id="password-reset-request" class="admin-form admin-reset-form" method="post" hidden>
           <label for="reset-email">Work email for your account</label>
           <input id="reset-email" name="email" type="email" autocomplete="email" maxlength="254" required>
           <p id="password-reset-status" class="admin-status" role="status" aria-live="polite"></p>

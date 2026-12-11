@@ -2,13 +2,13 @@
 
 ## Current status
 
-Hosted pages send enquiries to same-origin `/api/enquiries`. The local preview at `http://127.0.0.1:5500` sends enquiries to the existing loopback API on port 4175. Start both processes using the [local backend diagnostic and startup guide](LOCAL_BACKEND_DIAGNOSTIC_REPORT.md). Staging API and browser submission with email passed on 2026-11-16, with synthetic cleanup verified. Email is optional in the form/API and its approved staging RPC; no-email HTTP storage was verified after deployment. See [ENQUIRY_API_TEST_REPORT.md](ENQUIRY_API_TEST_REPORT.md) for the exact tested scope. No production deployment occurred.
+The reviewed branch requires email verification. Start the frontend and staging-guarded API from the repository with `node --env-file=.env scripts/start-local-enquiry-api.mjs --site`. Open `http://127.0.0.1:5500/contact.html`. Private staging previews use same-origin API routes. The GitHub Pages frontend supports local form validation only. The November staging report covers the earlier optional-email contract. [Current verification and rollout dependencies](../reports/MASTER_COMPLETION_AND_VERIFICATION_REPORT.md)
 
 All public contact information switches in `js/data/contact-config.js` default to `false`; all associated values are blank. Do not enable a switch until the corresponding business detail and its publication are approved.
 
 ## Frontend integration interface
 
-The contact form uses `ENQUIRY_API_URL` first. It falls back to `PUBLIC_API_BASE_URL` plus `/api/enquiries` only when the enquiry URL is empty. The frontend sends a JSON `POST` request with:
+The browser sends the validated fields below to `POST /api/enquiries/code` with a random UUID in `Idempotency-Key`. HTTP 202 acknowledges provider acceptance of the verification message. The visitor submits the same payload, the same key and a six-digit `code` to `POST /api/enquiries`. Changing enquiry fields requires a fresh challenge.
 
 ```json
 {
@@ -24,7 +24,7 @@ The contact form uses `ENQUIRY_API_URL` first. It falls back to `PUBLIC_API_BASE
 }
 ```
 
-The supplied API returns success only after Supabase confirms the enquiry, notifications, and outbox were saved, with `{ "accepted": true, "enquiryId": "...", "savedAt": "..." }`. Email is attempted after commit; its status is tracked separately. Non-success responses, invalid acknowledgements, timeouts and network errors display failure feedback and leave the entered values in place. Stable idempotency keys prevent a retry from creating a second enquiry.
+The API returns `{ "accepted": true, "enquiryId": "...", "savedAt": "..." }` after PostgreSQL confirms storage. Staff email delivery runs separately. A code expires after ten minutes or five incorrect attempts. Resends require a one-minute interval. The API keeps the customer's form entries after a service failure. The same verified request can retrieve the original receipt during the verification window.
 
 ## Backend requirements
 

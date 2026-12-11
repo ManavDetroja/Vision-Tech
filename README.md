@@ -8,7 +8,8 @@ The premium commercial website uses the approved transparent logo in `assets/ima
 
 1. Open `C:\Vision Tech` in VS Code.
 2. Install/use the VS Code **Live Server** extension if it is not already available.
-3. Open `index.html` and select **Go Live**.
+3. Open `index.html` and select **Go Live**. For admin and enquiry testing, start the guarded API from this repository with `node --env-file=.env scripts/start-local-enquiry-api.mjs`. Use the exact frontend origin `http://127.0.0.1:5500`.
+4. To run both the frontend and API from one terminal instead, use `node --env-file=.env scripts/start-local-enquiry-api.mjs --site`. Keep the terminal open. Open `http://127.0.0.1:5500/admin/index.html`. `http://127.0.0.1:4175/api/health` reports database connectivity. Email verification has additional configuration requirements.
 
 No frontend install, build step, package manager, or framework is required. The optional product importer uses Node's built-in modules only.
 

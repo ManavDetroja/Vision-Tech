@@ -1,4 +1,4 @@
-import { ADMIN_API_BASE_URL } from '../data/admin-config.js';
+import { ADMIN_API_BASE_URL, STATIC_ADMIN_HOST, STATIC_ADMIN_MESSAGE } from '../data/admin-config.js';
 import { bindPasswordControls } from './password-controls.js';
 
 const form = document.querySelector('#invitation-form'), status = document.querySelector('#invitation-status');
@@ -7,12 +7,14 @@ const tokenHash = new URLSearchParams(location.hash.slice(1)).get('token_hash') 
 history.replaceState(null, '', location.pathname);
 bindPasswordControls();
 async function request(path, body) {
+  if (STATIC_ADMIN_HOST) throw new Error(STATIC_ADMIN_MESSAGE);
   const response = await fetch(`${ADMIN_API_BASE_URL.replace(/\/+$/, '')}${path}`, { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), redirect: 'error', signal: AbortSignal.timeout(15000), referrerPolicy: 'no-referrer' });
   const data = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error(data.error || 'Account setup could not be confirmed. Contact your administrator.');
   return data;
 }
 async function prepare() {
+  if (STATIC_ADMIN_HOST) { button.disabled = true; status.textContent = STATIC_ADMIN_MESSAGE; return; }
   if (!tokenHash) { status.textContent = 'This invitation is missing or unsupported. Contact your administrator for a new invitation.'; return; }
   status.textContent = 'Verifying invitation…';
   try {

@@ -15,4 +15,4 @@ export const GOOGLE_MAPS_URL = '';
 export const PUBLIC_API_BASE_URL = '';
 export const ENQUIRY_API_URL = globalThis.location?.origin === 'http://127.0.0.1:5500'
   ? 'http://127.0.0.1:4175/api/enquiries'
-  : '/api/enquiries';
+  : globalThis.location?.hostname?.endsWith('.github.io') ? '' : '/api/enquiries';

@@ -25,7 +25,7 @@ globalThis.fetch = async (url, options) => {
   return Response.json({ accepted: true, duplicate: mode === 'duplicate', enquiryCode: 'VT-TEST-000001', createdAt: '2026-11-16T00:00:00Z' });
 };
 const payload = { name: ' Test Customer ', email: 'TEST@EXAMPLE.INVALID', phone: '+91 (90000) 00000',
-  enquiryType: 'general', message: 'Synthetic test enquiry, please ignore.', consent: true, website: '' };
+  enquiryType: 'general', message: 'Synthetic test enquiry, please ignore.', consent: true, website: '', code: '123456' };
 async function send(body = payload, headers = {}) {
   const r = await realFetch(`${base}/api/enquiries`, { method: 'POST', headers: {
     Origin: config.appOrigin, 'Content-Type': 'application/json', 'Idempotency-Key': randomUUID(), ...headers },
@@ -41,6 +41,8 @@ try {
   await test('valid enquiry normalized and saved only after acknowledgement', async () => {
     const r = await send(); assert.equal(r.status, 201); assert.equal(r.data.accepted, true);
     const upstream = calls.at(-1); const body = JSON.parse(upstream.options.body);
+    assert.ok(upstream.url.endsWith('/rpc/verify_enquiry_challenge'));
+    assert.match(body.p_proof, /^[a-f0-9]{64}$/); assert.equal(body.p_payload.code, undefined);
     assert.equal(body.p_payload.phone, '+919000000000'); assert.equal(body.p_payload.email, 'test@example.invalid');
     assert.equal(upstream.options.headers.Authorization, undefined);
     assert.equal(upstream.options.headers.apikey, config.secretKey);

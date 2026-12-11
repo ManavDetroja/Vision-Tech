@@ -15,7 +15,9 @@ test('notification templates escape HTML while preserving readable plain text an
 test('expired ambiguous provider attempt enters review without another provider call',async () => {
   const original=globalThis.fetch;
   const oldUrl=config.supabaseUrl;
-  config.supabaseUrl='http://127.0.0.1:1';
+  Object.assign(config,{supabaseUrl:'http://127.0.0.1:1',emailProvider:'resend',resendKey:'fixture',
+    emailFrom:'desk@example.invalid',appOrigin:'https://staging.example.invalid',
+    adminUrl:'https://staging.example.invalid/admin/dashboard.html',enquiryNotificationEmail:'ops@example.invalid'});
   const calls=[];
   globalThis.fetch=async(url,options)=>{
     assert.equal(new URL(url).hostname,'127.0.0.1');
