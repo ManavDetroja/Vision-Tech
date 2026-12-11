@@ -150,10 +150,16 @@ function renderProducts() {
   if (catalogueUnavailable) {
     totalProducts.textContent = '—';
     count.textContent = 'Catalogue unavailable';
-    grid.textContent = 'The published catalogue could not be loaded. Refresh to retry.';
+    grid.innerHTML = '<div class="empty-state"><p>The published catalogue could not be loaded.</p><button class="button button-secondary" type="button">Retry catalogue</button></div>';
+    grid.querySelector('button').addEventListener('click', () => location.reload());
     return;
   }
   totalProducts.textContent = String(products.length);
+  if (!products.length) {
+    count.textContent = '0 published models';
+    grid.innerHTML = '<div class="empty-state"><h2>No published products yet</h2></div>';
+    return;
+  }
   const results = filterProducts();
   count.textContent = `${results.length} of ${products.length} models`;
   grid.innerHTML = results.length
@@ -162,5 +168,5 @@ function renderProducts() {
   bindProductImageFallbacks(grid);
 }
 
-renderControls();
+if (!catalogueUnavailable && products.length) renderControls();
 renderProducts();

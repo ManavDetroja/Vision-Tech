@@ -22,6 +22,10 @@ export async function sb(path, { method = 'GET', body, token, service = false, h
   } catch { throw new HttpError(503, 'DATABASE_UNAVAILABLE', 'The service is temporarily unavailable. Please retry later.'); }
   const data = await response.json().catch(() => null);
   if (!response.ok) {
+    if (data?.code === 'PGRST202' && ['/rest/v1/rpc/issue_enquiry_challenge',
+      '/rest/v1/rpc/verify_enquiry_challenge'].includes(path)) {
+      throw new HttpError(503, 'VERIFICATION_UNAVAILABLE', 'Enquiry verification is unavailable. Please try again later.');
+    }
     if (path === '/rest/v1/rpc/admin_save_catalogue_product' && (data?.code === '23505' || data?.message === 'Product changed')) {
       throw new HttpError(409, 'CONFLICT', 'Product already exists or changed. Reload the catalogue.');
     }

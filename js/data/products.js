@@ -15,7 +15,7 @@ async function localCatalogue(published) {
   const originals = new Map(source.map(row => [row.model, row]));
   for (const product of records) {
     // Explicit media selections always go through the published delivery route.
-    if (!product.mediaIds?.length && !product.publishedMedia?.length) {
+    if (!product.hasSelectedMedia && !product.mediaIds?.length && !product.publishedMedia?.length) {
       registerPreviewPhotos(product, originals.get(product.model));
     }
   }
@@ -23,7 +23,9 @@ async function localCatalogue(published) {
 }
 
 export let catalogueUnavailable = false;
-export const products = await publicCollection('products', localCatalogue, localCatalogue).catch(() => {
+export const products = await publicCollection('products', localCatalogue, localCatalogue).catch(error => {
+  const reason = /^(HTTP_[0-9]{3}|EXPECTED_JSON)$/.test(error.message) ? error.message : 'REQUEST_OR_RESPONSE_ERROR';
+  console.warn('[catalogue] GET /api/public/products', reason);
   catalogueUnavailable = true;
   return [];
 });

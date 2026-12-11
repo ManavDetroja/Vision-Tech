@@ -15,7 +15,7 @@ export function validateEnquiry(body) {
     errors.push('Use plain text without markup or control characters.');
   }
   if (name.length < 2 || name.length > 100) errors.push('Enter a name between 2 and 100 characters.');
-  if (email && (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))) errors.push('Enter a valid email address or leave it blank.');
+  if (email && (email.length > 254 || !/^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/.test(email))) errors.push('Enter a valid email address.');
   if (rawPhone.length > 20 || !/^\+?\d{7,15}$/.test(phone)
     || (rawPhone.match(/\(/g) || []).length !== (rawPhone.match(/\)/g) || []).length) errors.push('Enter a valid phone number with 7 to 15 digits.');
   if (!enquiryTypes.has(type)) errors.push('Choose a valid enquiry type.');

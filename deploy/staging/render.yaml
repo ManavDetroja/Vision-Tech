@@ -7,7 +7,7 @@ services:
     autoDeployTrigger: "off"
     dockerfilePath: ./deploy/staging/Dockerfile
     dockerContext: .
-    healthCheckPath: /api/health
+    healthCheckPath: /healthz
     envVars:
       - key: SUPABASE_URL
         value: https://fszrsispjxunckknphaw.supabase.co
@@ -17,6 +17,12 @@ services:
         sync: false
       - key: APP_ORIGIN
         sync: false
+      - key: STAGING_INGRESS_SECRET
+        sync: false
+      - key: NOTIFICATION_WORKER_ENABLED
+        value: "false"
+      - key: STAGING_MAIL_APPROVED
+        value: "false"
       - key: RATE_LIMIT_HASH_SECRET
         generateValue: true
       - key: TRUST_PROXY

@@ -65,6 +65,6 @@ export function handleError(error, req, res) {
   // Do not log URLs, bodies, customer data, headers, exception messages or stack traces.
   console.error(JSON.stringify({ event: 'api_request_failed', requestId, status,
     code: known ? error.code : 'INTERNAL_ERROR' }));
-  if (!res.headersSent) reply(res, status, { error: known ? error.message : 'The request could not be completed.', requestId });
+  if (!res.headersSent) reply(res, status, { ...(known && {code:error.code}), error: known ? error.message : 'The request could not be completed.', requestId });
   else res.destroy();
 }

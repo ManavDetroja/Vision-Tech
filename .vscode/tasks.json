@@ -1,0 +1,14 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "VisionTech: Start local site and API",
+      "type": "process",
+      "command": "node",
+      "args": ["--env-file=.env", "scripts/start-local-enquiry-api.mjs", "--site"],
+      "options": { "cwd": "${workspaceFolder}" },
+      "problemMatcher": [],
+      "runOptions": { "instanceLimit": 1 }
+    }
+  ]
+}

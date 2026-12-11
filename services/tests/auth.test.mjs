@@ -20,7 +20,7 @@ globalThis.fetch = async (url, options) => {
     return Response.json({ ...pair.user, app_metadata:{ visiontech_invitation:{ expires_at:new Date(Date.now()+60000).toISOString() } } });
   }
   if (url.endsWith('/user')) return Response.json(pair.user);
-  if (url.includes('/profiles?')) return Response.json([{ id: 'unit-user', role: 'ADMIN', account_state: mode === 'disabled' ? 'DISABLED' : 'ACTIVE' }]);
+  if (url.includes('/profiles?')) return Response.json([{ id: 'unit-user', role: mode === 'unknown-role' ? 'UNRECOGNIZED' : 'ADMIN', account_state: mode === 'disabled' ? 'DISABLED' : 'ACTIVE' }]);
   return Response.json({});
 };
 const server = createApiServer(); await new Promise((r) => server.listen(0, '127.0.0.1', r));
@@ -47,6 +47,12 @@ try {
   await test('production cookie is Secure HttpOnly SameSite and bounded', () => {
     config.production = true; const c = sessionCookie('test'); assert.match(c, /; Secure/); assert.match(c, /HttpOnly; Path=\/api; SameSite=Strict; Max-Age=28800/);
     config.production = false; assert.doesNotMatch(sessionCookie('test'), /; Secure/);
+    const origin=config.appOrigin;
+    try {
+      config.appOrigin='https://preview.example.invalid';
+      assert.match(sessionCookie('test'),/; Secure/);
+      assert.match(sessionCookie('','recovery'),/Max-Age=0; Secure/);
+    } finally { config.appOrigin=origin; }
   });
   await test('legacy encrypted and arbitrary bearer cookies fail closed', async () => {
     assert.equal((await api('/api/auth/session', undefined, 'vt_admin_session=legacy-encrypted-token')).status, 401);
@@ -122,6 +128,14 @@ try {
       assert.equal((await api('/api/auth/invitation-complete',{password},setupCookie)).data.completed,true);
       assert.equal((await api('/api/auth/invitation-complete',{password},setupCookie)).status,401);
     } finally { mode = ''; }
+  });
+  await test('active profile with an unknown role cannot establish a login session', async () => {
+    mode = 'unknown-role';
+    try {
+      const denied = await api('/api/auth/login', {email:'unknown-role@example.invalid',password});
+      assert.equal(denied.status,403);
+      assert.equal(denied.cookies.length,0);
+    } finally { mode=''; }
   });
   await test('disabled user cannot establish a login session', async () => {
     mode = 'disabled';

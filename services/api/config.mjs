@@ -4,9 +4,16 @@ export const config = {
   secretKey: process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY || '',
   appOrigin: process.env.APP_ORIGIN || '',
   rateSecret: process.env.RATE_LIMIT_HASH_SECRET || '',
+  emailProvider: (process.env.EMAIL_PROVIDER || (process.env.RESEND_API_KEY ? 'resend' : 'disabled')).trim().toLowerCase(),
   resendKey: process.env.RESEND_API_KEY || '',
+  smtpHost: process.env.SMTP_HOST || '',
+  smtpPort: Number(process.env.SMTP_PORT || 0),
+  smtpSecure: process.env.SMTP_SECURE === 'true',
+  smtpUsername: process.env.SMTP_USERNAME || '',
+  smtpPassword: process.env.SMTP_PASSWORD || '',
   notificationRecipients: process.env.NOTIFICATION_APPROVED_RECIPIENTS || '{}',
   emailFrom: process.env.ENQUIRY_FROM_EMAIL || '',
+  localOtpRecipient: (process.env.LOCAL_OTP_TEST_RECIPIENT || '').trim().toLowerCase(),
   enquiryNotificationEmail: (process.env.ENQUIRY_NOTIFICATION_EMAIL || '').trim().toLowerCase(),
   adminUrl: process.env.ADMIN_DASHBOARD_URL || '',
   trustedProxy: process.env.TRUST_PROXY === 'true',
@@ -48,7 +55,14 @@ export function missingPublicConfig() {
   return missingConfig();
 }
 
-function validOrigin(value) {
+export function publicDatabaseReady() {
+  const staging = config.supabaseUrl === 'https://fszrsispjxunckknphaw.supabase.co';
+  const previewTarget = process.env.VERCEL_ENV === 'preview' ? staging :
+    !(process.env.VERCEL_ENV === 'production' && staging);
+  return previewTarget && validOrigin(config.supabaseUrl) && Boolean(config.publishableKey);
+}
+
+export function validOrigin(value) {
   try {
     const url = new URL(value);
     return ['https:', 'http:'].includes(url.protocol) && url.origin === value

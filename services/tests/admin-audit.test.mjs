@@ -28,6 +28,19 @@ globalThis.fetch = async (url, opts) => {
     return Response.json([{ id: userId, role, account_state: active ? 'ACTIVE' : 'DISABLED' }]);
   }
   if (pathname === '/rest/v1/rpc/admin_set_staff') return Response.json(null);
+  if (pathname === '/rest/v1/notification_delivery' && opts.method === 'HEAD') {
+    return new Response(null, { headers: { 'Content-Range': '*/2' } });
+  }
+  if (pathname === '/rest/v1/notification_delivery') {
+    assert.equal(searchParams.get('select'),'id,attempts,next_attempt');
+    return Response.json([{id:'test-job',attempts:6,next_attempt:null}]);
+  }
+  if (pathname === '/rest/v1/site_settings' || pathname === '/rest/v1/service_content') return Response.json([]);
+  if (pathname === '/rest/v1/rpc/admin_update_site_settings') return Response.json(null);
+  if (pathname === '/rest/v1/rpc/admin_update_service') return Response.json(body.p_record);
+  if (pathname === '/rest/v1/enquiries') return Response.json([{id:target}]);
+  if (pathname === '/rest/v1/enquiry_notes' || pathname === '/rest/v1/email_outbox') return Response.json([]);
+  if (pathname === '/rest/v1/rpc/admin_update_enquiry_status') return Response.json({id:target,status:body.p_status});
   if (pathname === '/rest/v1/admin_activity') return Response.json([]);
   if (pathname === '/rest/v1/admin_notifications') {
     if (opts.method === 'HEAD') return new Response(null, { headers: { 'Content-Range': '*/0' } });
@@ -150,4 +163,38 @@ test('staff update uses authenticated actor and refuses self-edit or admin promo
   assert.equal(calls.at(-1).pathname,'/rest/v1/rpc/admin_set_staff');
   assert.equal(calls.at(-1).body.p_actor,userId);
   assert.equal(calls.at(-1).body.p_target,target);
+});
+
+test('delivery summary is manager-only and returns aggregate counts',async()=>{
+  role='STAFF';
+  assert.equal((await request('GET','email-outbox/summary',session())).status,403);
+  for(role of ['ADMIN','SUPER_ADMIN']) {
+    const result=await request('GET','email-outbox/summary',session());
+    assert.equal(result.status,200);
+    assert.deepEqual(result.data,role==='SUPER_ADMIN' ? {pending:2,review:2,reviewJobs:[{id:'test-job',attempts:6,next_attempt:null}]} : {pending:2,review:2});
+  }
+});
+
+test('enquiry detail and lifecycle calls use the acting user; invalid statuses and dates stop before mutation',async()=>{
+  role='STAFF';const id=session();
+  assert.equal((await request('GET','enquiries/'+target,id)).data.enquiry.id,target);
+  for(const [path,body] of [['status',{status:'INVALID'}],['follow-up',{followUpDate:'2026-02-31'}]]) {
+    assert.equal((await request('PATCH','enquiries/'+target+'/'+path,id,body)).status,422);
+  }
+  assert.equal((await request('PATCH','enquiries/'+target+'/status',id,{status:'CONTACTED'})).data.enquiry.status,'CONTACTED');
+  assert.equal(calls.at(-1).headers.Authorization,'Bearer fixture-user-token');
+});
+
+test('service editor and SUPER_ADMIN settings use user-scoped RPCs and require explicit publication choices',async()=>{
+  role='ADMIN';const id=session();
+  const drafts=(await request('GET','services',id)).data.services;
+  const service=drafts[0];
+  assert.equal((await request('PATCH','services/'+service.id,id,{record:service.record})).status,422);
+  assert.equal((await request('PATCH','services/'+service.id,id,{record:service.record,isVisible:false})).status,200);
+  assert.equal(calls.at(-1).headers.Authorization,'Bearer fixture-user-token');
+  role='SUPER_ADMIN';
+  const settings=(await request('GET','settings',id)).data.settings;
+  assert.equal((await request('PATCH','settings',id,{settings:{}})).status,422);
+  assert.equal((await request('PATCH','settings',id,{settings})).status,200);
+  assert.equal(calls.at(-1).headers.Authorization,'Bearer fixture-user-token');
 });
