@@ -4,7 +4,9 @@ export function stagingRoutes(env) {
   const routes = ['/api/auth/:path*', '/api/admin/:path*', '/api/enquiries', '/api/enquiries/code',
     '/api/health'];
   // The private API checks publication and retrieves the bytes. Preview functions need only the publishable key.
-  if (env.VERCEL_ENV === 'preview') routes.push('/api/public/product-images/:id');
+  if (env.VERCEL_ENV === 'preview' && env.VISIONTECH_CATALOGUE_PUBLISHABLE_KEY === undefined) {
+    routes.push('/api/public/product-images/:id');
+  }
   let origin, site;
   if (env.VERCEL_ENV === 'preview' && env.VISIONTECH_STAGING_API_ORIGIN) {
     origin = new URL(env.VISIONTECH_STAGING_API_ORIGIN);

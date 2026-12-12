@@ -44,12 +44,12 @@ const publicFields = [
   'officialSourceUrls', 'datasheetSourceUrl', 'seoTitle', 'seoDescription'
 ];
 
-export async function attachPublishedMedia(records) {
+export async function attachPublishedMedia(records, read = sb) {
   const owners = new Map();
-  if (records.some(({record}) => record.mediaIds?.length)) {
+  if (records.some(({record}) => Array.isArray(record?.mediaIds) && record.mediaIds.length)) {
     try {
       for (let offset = 0; ; offset += 100) {
-        const page = await sb('/rest/v1/published_product_media?select=id,model&order=id&limit=100&offset=' + offset);
+        const page = await read('/rest/v1/published_product_media?select=id,model&order=id&limit=100&offset=' + offset);
         for (const row of page) owners.set(row.id, row.model);
         if (page.length < 100) break;
       }
@@ -61,10 +61,15 @@ export async function attachPublishedMedia(records) {
   return records.map(({id, model, category_id, record}) => {
     const product = { id, model, categoryId: category_id };
     for (const field of publicFields) {
-      if (Object.hasOwn(record, field)) product[field] = record[field];
+      if (record && Object.hasOwn(record, field)) product[field] = record[field];
     }
-    const selected = record.mediaIds ?? [];
-    return {...product, hasSelectedMedia: selected.length > 0, publishedMedia: selected.filter(id => owners.get(id) === model)};
+    const selected = Array.isArray(record?.mediaIds) ? record.mediaIds : [];
+    const published = selected.filter(id => validMediaId(id) && owners.get(id) === model);
+    return {
+      ...product,
+      hasSelectedMedia: Boolean(record?.mediaIds?.length),
+      publishedMedia: [...new Set(published)]
+    };
   });
 }
 

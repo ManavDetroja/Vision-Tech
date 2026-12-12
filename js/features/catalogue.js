@@ -8,9 +8,10 @@ const grid = document.querySelector('#product-grid');
 const count = document.querySelector('#result-count');
 const totalProducts = document.querySelector('#total-products');
 const parameters = new URLSearchParams(window.location.search);
+const cards = new Map();
 const state = {
   query: '',
-  category: parameters.get('category') || '',
+  category: categories.find(category => category.id === parameters.get('category'))?.id || '',
   subcategory: '',
   resolution: '',
   sort: 'default'
@@ -122,12 +123,14 @@ function filterProducts() {
 }
 
 function productCard(product) {
+  if (cards.has(product.model)) return cards.get(product.model);
   const category = categoryFor(product);
   const detailUrl = `product-details.html?model=${encodeURIComponent(product.model)}`;
   const description = product.shortDescription || product.description || 'Product details available on request.';
   const priceLabel = product.priceLabel || 'Contact for Price';
 
-  return `
+  const template = document.createElement('template');
+  template.innerHTML = `
     <article class="product-card" data-model="${escapeHtml(product.model)}">
       <a class="product-art" href="${detailUrl}" aria-label="View details for ${escapeHtml(product.model)}">
         ${productImageMarkup(product, { className: 'catalogue-product-image-frame' })}
@@ -144,6 +147,9 @@ function productCard(product) {
         </div>
       </div>
     </article>`;
+  const card = template.content.firstElementChild;
+  cards.set(product.model, card);
+  return card;
 }
 
 function renderProducts() {
@@ -162,10 +168,13 @@ function renderProducts() {
   }
   const results = filterProducts();
   count.textContent = `${results.length} of ${products.length} models`;
-  grid.innerHTML = results.length
-    ? results.map(productCard).join('')
-    : '<div class="empty-state"><h2>No matching products</h2><p>Try another model number or clear some filters.</p></div>';
-  bindProductImageFallbacks(grid);
+  if (results.length) {
+    // Keep the original image elements and their fallback state across searches and sorts.
+    grid.replaceChildren(...results.map(productCard));
+    bindProductImageFallbacks(grid);
+  } else {
+    grid.innerHTML = '<div class="empty-state"><h2>No matching products</h2><p>Try another model number or clear some filters.</p></div>';
+  }
 }
 
 if (!catalogueUnavailable && products.length) renderControls();

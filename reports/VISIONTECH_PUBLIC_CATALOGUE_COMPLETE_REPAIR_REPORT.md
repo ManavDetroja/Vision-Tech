@@ -1,0 +1,70 @@
+# VisionTech public catalogue repair
+
+12 December 2026 · Manav · `feature/visiontech-staging-infrastructure` · local base `ecf9392351ff901bb1991563ec52cd79a93a8783`
+
+**Local product retrieval and display passed. Public release remains blocked.** The packaged site rendered all 19 products from anonymous staging reads. The [published page](https://vision-tech-chi.vercel.app/products.html) still returned HTML 200 with zero cards and “Catalogue unavailable”. Its [public API](https://vision-tech-chi.vercel.app/api/public/products) returned JSON 503 `CATALOGUE_CONFIGURATION`. No hosted change was made. There are currently zero approved published photographs.
+
+## Findings and repairs
+
+| Problem | Affected file or configuration | Evidence | Impact | Fix or required action |
+| --- | --- | --- | --- | --- |
+| Missing public database configuration | Vercel project `vision-tech`, `services/api/config.mjs`, `services/api/public-catalogue.mjs` | Project environment inventory returned 0 entries, including 0 hidden production entries. The existing guard requires a valid `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` or legacy `SUPABASE_ANON_KEY`. Both inputs are absent. The guard also rejects the staging URL in Vercel Production. | The registered GET handler exits before any database query. Both Vercel and the Pages client depend on it. | Added an explicit catalogue-only staging reader with one publishable key. Kept the application-wide isolation check. Owner configuration and a fresh build are required. |
+| Preview image route intercepted | `vercel.mjs` | Without the private host, Preview sent the image path to `/api/staging-unavailable`. | Even a future approved photograph could fail in Preview. | In catalogue-only mode the existing image Function serves this route. Private endpoints retain their fail-closed rules. |
+| No publishable photos | `products.record.mediaIds`, `product_media`, `published_product_media` | 19 visible models, 0 selected attachments, 1 private unapproved media record, 0 approved records and 0 public view rows. | Every hosted card must currently display a placeholder. | Keep the rights gate. Deploy the reviewed delivery function separately, then attach and independently approve verified model-specific photographs through the existing workflow. |
+| Archive paths unavailable on Vercel | `.vercelignore`, `services/package-static-site.mjs` | All 58 archive URLs returned 404 there. The static package excludes the directory too. | Direct paths cannot serve the hosted gallery. The initial 503 occurs earlier. | Retained both exclusions. Use published IDs and checked derivatives. Removing only the ignore rule cannot repair the catalogue. |
+| Missing optional records, duplicate or invalid media references | `services/api/product-media.mjs` | The previous projection assumed a record object and an array of IDs. Local fixtures covered null records and repeated IDs. | One malformed optional field could interrupt the list or repeat a photo. | Keep the model and category, project known public fields and include distinct valid UUIDs only when the view confirms model ownership. |
+| Invalid category query and repeated rendering | `js/features/catalogue.js` | An unknown query value could hide every product. Recreating the grid replaced image elements on each filter change. | Misleading empty results and repeated image work. | Normalize invalid categories to all products. Reuse cards by model for this page lifetime. Bind fallbacks after insertion. |
+
+The Vercel route returned the application's own error code. No missing handler, broken import, API response contract mismatch, CORS block or staging RLS failure explained the 503. GitHub Pages uses this Vercel API through `js/data/public-content.js`. Existing same-origin Preview cookies and the permitted Pages GET origin remain unchanged.
+
+## Source and delivery contract
+
+- The authoritative hosted source is VisionTech-Staging `fszrsispjxunckknphaw`, explicitly selected for the catalogue only. Anonymous HTTPS reads of `public.products` use `is_visible=eq.true` ordered by model in pages of 100. The API returns `{ products: [...] }` with an allowlist of storefront fields. Current counts are 7 IP cameras, 2 Wi-Fi cameras, 3 4G cameras, 1 solar product, 4 NVRs and 2 PoE switches. No retired model was reintroduced.
+- The client loads the collection once per page. A valid empty list, a failed request and a filter with no matches have separate UI states. A missing image does not remove a card. Local preview mapping via `js/data/products.json` remains for loopback development only. There is no hosted fallback to source data, GitHub images or invented records.
+- Product cards and details use the same `publishedMedia` IDs. The public view joins a visible model to attached, approved media. A failed media lookup withholds photographs and leaves products available. The browser uses lazy, asynchronous image decoding, alternatives where available and then an explicit placeholder.
+- In the new mode, `GET /api/public/product-images/<uuid>` streams a JPEG from the staging-only `published-product-image` Edge Function. Its public GET validates the UUID, queries the view with anonymous access, then reads only the matching derivative metadata and private object with the platform's server credential. It checks the byte count, 8 MiB ceiling, SHA-256 and publication again before responding. No private path, original, key or signed URL goes to the browser. Unavailable media returns 404, an infrastructure or integrity error returns 503. Responses use no-store. Withdrawal affects subsequent requests and cannot erase already displayed bytes.
+- The bucket `visiontech-product-media` is private. Read-only inspection found the restrictive `product_media_no_client_objects` policy, RLS on products and media, anonymous SELECT on products and the published view, and no anonymous SELECT on private media. The one unapproved record belongs to `CP-ANW-HP4H2-N65`. Its two Storage entries match the original and JPEG keys. Private bytes were not fetched. No new grants, migration, public bucket or app-wide private backend are needed for this read path.
+
+## Image evidence
+
+| Set | Expected | Found or accessible | Broken, missing or duplicate |
+| --- | ---: | --- | --- |
+| Tracked `assets/images/products/` | 58 | 52 raster files decoded (46 PNG, 6 JPG), 6 SVG parsed | 0 missing, one duplicate byte pair |
+| Local catalogue galleries | 39 references across 18 models | 39 exact-case paths present | 0 missing paths and 0 duplicate references. No verified local match for CP-E31Q |
+| GitHub Pages archive | 58 | 58 HTTP 200, SHA-256 matched local files | 0 missing |
+| Vercel direct archive URLs | 58 | 0 HTTP 200 | 58 HTTP 404, excluded by design |
+| Staging public media | 0 authorized references | 0 real public JPEGs available to request | 19 products have no published photo. Real hosted delivery is unverified |
+
+The file `WiFi_Cameras/PT/CP-E31Q/CP-E21Q_01.png` duplicates the E21Q file under `WiFi_Cameras/PT/CP-E21Q/`. It was not presented as E31Q. Compare the same example archive path on [Vercel, 404](https://vision-tech-chi.vercel.app/assets/images/products/IP_Cameras/Dome/CP-UNC-DA21L3C-Q/CP-UNC-DA21L3C-Q_01.png) and [Pages, 200](https://manavdetroja.github.io/Vision-Tech/assets/images/products/IP_Cameras/Dome/CP-UNC-DA21L3C-Q/CP-UNC-DA21L3C-Q_01.png). Existing public availability provides no commercial rights evidence. No archive files were changed.
+
+## Verification
+
+| Check | Result | Scope and evidence |
+| --- | --- | --- |
+| Node regression tests | PASS | `node --test services/tests/*.test.mjs` with Playwright and Chrome available. 126 passed, 0 failed, 0 skipped. |
+| Source-site browser suite | PASS | `scripts/test-product-catalogue.py` on loopback. 136 passed, 0 failed across 19 models. An intermediate optimization caused two failures by triggering fallback in a detached template. Binding after insertion corrected both. |
+| Packaged API | PASS | Built with `node services/package-static-site.mjs <fresh-temporary-directory>`. Local HTTP handler in simulated Vercel Production mode with only the catalogue override for staging. 200 JSON, 19 unique models matching the baseline, all IDs, names, models, categories and specifications matched an independent anonymous staging query. No supplied key, secret-key pattern, service-role or access/refresh token markers in the response. |
+| Packaged Chrome walkthrough | PASS | 1440 and 390 px. 19 cards and 19 placeholders, all six category counts, IP Dome and Bullet filters, model search, clear, direct refresh, no horizontal overflow. All 19 detail routes displayed their exact model. Injected empty and 503 responses, then successful Retry. Zero uncaught page errors. |
+| Photo delivery simulation | PASS locally | Node ran the actual handler with mocked upstream publication, metadata and Storage, using a local JPEG. Card and gallery decoded. One list and one photo request across a filter round trip. Revocation during read and after withdrawal denied access. Wrong digest returned 503. Invalid key returned 503, database failure 502 and unsupported Edge method 405. No real approval occurred. |
+| Configuration and diff | PASS locally | Parsed the function TOML and verified the entrypoint. Tested Preview route selection and private fallback. Git diff checks passed with line-ending advisories only. |
+| Public acceptance | FAIL | Current published HTML 200, zero cards, API 503. Latest READY production build was `main` at `4ebf333f585aa31eddb7b0c462c92369dc1c78d5`. Latest READY trusted Preview was `ecf9392351ff901bb1991563ec52cd79a93a8783`. Both precede these uncommitted changes. |
+| Hosted repaired build and real media | BLOCKED | Protected Preview requires an authorized session and a new build. The staging function was absent. Deno runtime, gateway, default key names, streamed responses and actual approved media still need hosted verification. |
+
+## Files and preservation
+
+Modified `.env.example` (commented name only), `js/features/catalogue.js`, `services/api/product-media.mjs`, `services/api/public-catalogue.mjs`, `supabase/config.toml` and `vercel.mjs`.
+
+Created `services/api/staging-catalogue.mjs`, `services/tests/staging-catalogue.test.mjs`, `supabase/functions/published-product-image/index.js` and `reports/VISIONTECH_PUBLIC_CATALOGUE_COMPLETE_REPAIR_REPORT.md`.
+
+**Deleted nothing.** The two public API wrappers and local API share handlers. The JSON catalogue supports local galleries, baseline tooling and tests. Source manifests retain provenance. No redundant file was established safe to remove. The existing untracked infrastructure plans remain untouched. No changes to other features, production Supabase, production configuration, data, email, jobs, DNS, Git history or hosted resources. No push, merge or deployment.
+
+## Approval and publication sequence
+
+1. Manav must confirm the project may be used for this business website within the ₹0 budget. Existing entitlement evidence suggests Hobby but the billing label was not directly visible. [Vercel's terms](https://vercel.com/legal/terms) restrict Hobby to personal, non-commercial use. No paid dependency was added or purchased. Do not assume a commercial release is eligible. Confirm staging usage headroom too.
+2. Approve a **protected Preview only** on `feature/visiontech-staging-infrastructure`. Review the exact catalogue diff and authorize the deployment method before any upload or push. In Vercel project `vision-tech`, set **`VISIONTECH_CATALOGUE_PUBLISHABLE_KEY`** only for Preview on that branch to the staging project's publishable key. Use the provider dashboard, never chat or Git. This single opt-in is needed at build time for route selection and at runtime for public reads. Do not add a privileged credential, private API host or global staging database override to Vercel. An absent variable keeps legacy behavior. A defined invalid value fails closed.
+3. Build a fresh protected Preview with the reviewed files. Verify its commit, authentication at the Preview perimeter, 200 JSON and 19 unique models without an application login. Repeat the packaged browser checks and verify private routes remain closed. No separate API hostname, DNS change or migration is needed.
+4. For real images, separately approve deployment of only `published-product-image` to `fszrsispjxunckknphaw`. The local per-function `verify_jwt=false` allows anonymous requests to this one GET handler. Publication checks remain mandatory. Verify the runtime supplies `SUPABASE_URL` and the `default` entries in `SUPABASE_PUBLISHABLE_KEYS` and `SUPABASE_SECRET_KEYS` without logging values. See [Supabase function environment variables](https://supabase.com/docs/guides/functions/secrets). The privileged credential stays inside Supabase. Verify invalid, unapproved and detached IDs return 404. Test authentic bytes, hash, MIME type and withdrawal with a separately authorized image. Check that large JPEG streaming works through both providers.
+5. Follow `docs/PRODUCT_RIGHTS_APPROVAL_WORKFLOW.md` for each model. Confirm identity and rights, use an authorized uploader and a distinct SUPER_ADMIN reviewer with evidence, and attach approved IDs to the correct visible product. Reconcile the public view and check each actual card and gallery from a second device. No automated rights decisions or bulk archive exposure.
+6. Only after separate approval to publicly mirror staging's visible catalogue, set the **same catalogue-only variable in Vercel Production** and deploy the reviewed build to the live alias. This would make subsequent published staging changes visible on both clients. If staging is unsuitable for public use, withhold release. Validate the public URL in a clean browser, the API, all expected photos, search, filters, refresh and details, then the Pages client. If checks fail, stop promotion or restore the previous approved Vercel deployment under owner control. No database rollback is involved.
+
+**Decision — local catalogue repair verified, hosted publication and real photographic coverage outstanding.**
