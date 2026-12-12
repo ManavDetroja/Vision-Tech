@@ -1,5 +1,15 @@
 # VisionTech catalogue static asset assessment
 
+## Implementation update · 12 December 2026
+
+The approved local implementation now exists on `feature/visiontech-static-catalogue` at base `1030292`. The remainder of this assessment records the earlier feasibility investigation. Its implementation proposal and file-change statements describe that earlier stage. See the [implementation and hosting report](VISIONTECH_STATIC_CATALOGUE_IMPLEMENTATION_REPORT.md) for current commands, tests and release gates.
+
+- The Vercel build command now selects the static catalogue. The ordinary private rehearsal still uses the live API. Static builds require no catalogue credentials and make no product API calls.
+- Local photo review rendered 39 hash-bound PNGs on 18 exact models. CP-E31Q has a labelled placeholder. The public build emits 19 products and zero photo files pending independent clearance. All 58 originals match Git.
+- The verified package works under a base path as well as at the site root. No dashboard settings, Supabase resources or hosted deployments changed. The live failure described below remains outside the scope of the local test.
+
+## Original assessment
+
 12 December 2026 · `feature/visiontech-staging-infrastructure` · base `ecf9392351ff901bb1991563ec52cd79a93a8783`
 
 ## Decision for Manav
@@ -81,4 +91,4 @@ Keep `products.html`, the catalogue UI, `js/data/public-content.js`, admin route
 3. **Review security.** A static URL works for anyone who knows it, even when a card is hidden. A hash is an integrity identifier, not access control. Deleting a reference does not purge historical deployment URLs, caches or downloaded copies. Remove withdrawn files from the next release, restrict old deployments, verify direct denial and never roll back to an artefact containing revoked content. Review the previous Pages exposure separately before adding new derivatives to a public repository.
 4. **Approve hosting and verification.** Confirm eligible commercial hosting at the desired budget. After authorizing implementation, run the build and tests with the catalogue credentials absent. Inspect the output file list, validate both URL bases and verify that the public site makes no catalogue API calls. Obtain separate approval for a protected Preview, then for any public deployment. No new Supabase variable, migration, DNS change or public bucket is required for the static option.
 
-**Recommendation:** Approve the manual snapshot model only if the visibility and withdrawal tradeoff is acceptable. Otherwise retain the shared live model and fix its configuration separately. No unapproved photograph should be published in either mode.
+**Release decision:** The owner approved local implementation of the manual snapshot model. A public release, the visibility and withdrawal procedure, commercial hosting eligibility and each photo's publication rights still require review.

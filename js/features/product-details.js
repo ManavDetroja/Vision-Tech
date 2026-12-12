@@ -1,5 +1,6 @@
 import { categories } from '../data/categories.js';
 import { products, catalogueUnavailable } from '../data/products.js';
+import { snapshot } from '../data/catalogue-mode.js';
 import { bindProductImageFallbacks, unavailablePhotoMarkup, productImageMarkup, displayGalleryPaths, publicProductImagePath } from '../components/product-image.js';
 import { officialSourceUrl, productEnquiryUrl } from '../components/product-content.js';
 import { ENQUIRY_API_URL, PUBLIC_API_BASE_URL } from '../data/contact-config.js';
@@ -46,8 +47,9 @@ function setProductMetadata(item, name, description) {
     document.head.append(meta);
   }
   meta.content = item.seoDescription || `${item.model}: ${description}`;
-  // Domain comes from the existing CNAME; never canonicalize localhost previews.
-  const canonicalUrl = new URL('product-details.html', 'https://visiontechsolutionmorbi.in/');
+  // Static hosting can be at the site root or below a path prefix.
+  if (snapshot && location.protocol !== 'https:') return;
+  const canonicalUrl = new URL('product-details.html', snapshot ? location.href : 'https://visiontechsolutionmorbi.in/');
   canonicalUrl.searchParams.set('model', item.model);
   let canonical = document.querySelector('link[rel="canonical"]');
   if (!canonical) {
