@@ -1,13 +1,35 @@
 // Assemble the public host from approved directories. Never publish the project root.
-import { mkdir, readdir, copyFile } from 'node:fs/promises';
-import { join, resolve, dirname } from 'node:path';
+import { mkdir, readdir, copyFile, realpath } from 'node:fs/promises';
+import { join, resolve, dirname, sep } from 'node:path';
+import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 const root=fileURLToPath(new URL('../',import.meta.url));
 if(!process.argv[2]) throw Error('Supply a new output directory.');
 const destination=resolve(process.argv[2]);
+const mode = process.argv[3];
+if (process.argv.length > 4 || (mode && !['--static-catalogue', '--review-photos'].includes(mode))) {
+  throw Error('Expected an output path and optional --static-catalogue or --review-photos.');
+}
+const review = mode === '--review-photos';
+let catalogue;
+if (review) {
+  const parent = await realpath(dirname(destination));
+  const temporary = await realpath(tmpdir());
+  const hosted = ['CI', 'VERCEL', 'VERCEL_ENV', 'CF_PAGES', 'NETLIFY'].some(key => process.env[key]);
+  if (hosted || parent !== temporary ||
+      (parent + sep).toLowerCase().startsWith(root.toLowerCase())) {
+    throw Error('Private photo review requires a fresh directory directly under the local system temp directory.');
+  }
+  console.warn('Local photo review only. Never publish this temporary package.');
+}
+if (mode) {
+  const { buildCatalogue } = await import('./package-catalogue.mjs');
+  catalogue = await buildCatalogue(review);
+}
 if(['js','assets','css','admin'].some(dir=>destination.toLowerCase().startsWith(resolve(root,dir).toLowerCase())))throw Error('Choose an output directory outside the input folders.');
 await mkdir(destination); // refuse to reuse a directory containing stale assets
 async function copy(relative) {
+  if (catalogue && relative === join('js', 'data', 'catalogue-mode.js')) return;
   await mkdir(dirname(join(destination,relative)),{recursive:true});
   await copyFile(join(root,relative),join(destination,relative));
 }
@@ -24,4 +46,8 @@ for(const entry of await readdir(root,{withFileTypes:true})){
 for(const [dir,pattern] of [['admin',/\.html$/],['css',/\.css$/],['js',/\.js$/],
   ['assets/icons',/\.(svg|png|ico)$/],['assets/images/logo',/\.(jpe?g|png|webp|svg|ico)$/],
   ['assets/images/hero',/\.(jpe?g|png|webp)$/],['assets/images/services',/\.(jpe?g|png|webp)$/]]) await include(dir,pattern);
-console.log('Static site packaged. Route /api to the backend on the same origin.');
+if (catalogue) {
+  const { writeCatalogue } = await import('./package-catalogue.mjs');
+  await writeCatalogue(destination, catalogue);
+}
+console.log('Static site packaged. Route remaining /api requests to the backend on the same origin.');

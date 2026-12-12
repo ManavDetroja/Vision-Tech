@@ -1,5 +1,6 @@
 import { previewPhotos } from '../data/preview-media.js';
 import { catalogueOrigin } from '../data/public-content.js';
+import { staticPhotos } from '../data/static-catalogue.js';
 
 const mediaId = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
 const pageRoot = new URL('../../', import.meta.url);
@@ -12,12 +13,16 @@ function publishedPaths(product) {
 
 // Canonical metadata must never contain a workstation URL or an archive path.
 export function publicProductImagePath(product) {
+  const files = staticPhotos(product);
+  if (files) return files[0]?.startsWith('https://') ? files[0] : '';
   const path = publishedPaths(product)[0];
   if (!path) return '';
   return catalogueOrigin.startsWith('https://') ? catalogueOrigin + path : path;
 }
 
 export function displayGalleryPaths(product) {
+  const files = staticPhotos(product);
+  if (files) return files;
   const approved = publishedPaths(product);
   if (approved.length) {
     return approved.map(path => catalogueOrigin + path);

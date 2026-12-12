@@ -1,5 +1,7 @@
 import { publicCollection } from './public-content.js';
 import { registerPreviewPhotos } from './preview-media.js';
+import { snapshot } from './catalogue-mode.js';
+import { readSnapshot } from './static-catalogue.js';
 
 async function localCatalogue(published) {
   let source;
@@ -23,9 +25,11 @@ async function localCatalogue(published) {
 }
 
 export let catalogueUnavailable = false;
-export const products = await publicCollection('products', localCatalogue, localCatalogue).catch(error => {
+// Never cross over to the other source on failure. Old content may be withdrawn.
+const collection = snapshot ? readSnapshot(snapshot) : publicCollection('products', localCatalogue, localCatalogue);
+export const products = await collection.catch(error => {
   const reason = /^(HTTP_[0-9]{3}|EXPECTED_JSON)$/.test(error.message) ? error.message : 'REQUEST_OR_RESPONSE_ERROR';
-  console.warn('[catalogue] GET /api/public/products', reason);
+  console.warn('[catalogue]', snapshot ? 'static release' : 'GET /api/public/products', reason);
   catalogueUnavailable = true;
   return [];
 });

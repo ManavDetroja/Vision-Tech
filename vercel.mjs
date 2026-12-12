@@ -42,7 +42,7 @@ export function deploymentRoutes(env) {
 }
 
 export const config = {
-  buildCommand: 'node services/package-static-site.mjs dist',
+  buildCommand: 'node services/package-static-site.mjs dist --static-catalogue',
   outputDirectory: 'dist',
   routes: deploymentRoutes(process.env)
 };

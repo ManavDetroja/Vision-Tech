@@ -1,3 +1,5 @@
+# The archive contains unapproved images, retired models and acquisition logs.
+# Only independently released derivatives in assets/catalogue-approved/ are build inputs.
 assets/images/products/
 .env
 .env.*

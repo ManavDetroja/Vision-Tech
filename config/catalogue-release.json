@@ -1,0 +1,158 @@
+{
+  "version": 1,
+  "products": [
+    {
+      "model": "CP-UNC-DA21L3C-Q",
+      "recordSha256": "4cc3d8c644a99a314095820911885fe0c46df2082d435c4e528c53b8107390a9",
+      "gallery": [
+        "52fdb28ea62c68b8746cfa5098298e2a9390386e6d1acfb7a3985633e77ad281",
+        "3aee4bccfe7ed22dce8b9d0a8bcb46249da3eefed41f7548f7c003270d46c89e",
+        "0e9ef22badc9deab8211bf3c700e6f15107ada1b108244116c8ce4814128289b",
+        "3376c1879e4845924eb84af9a7ab2340db2cc6d7390ad8b24fda6bf9d48d2688",
+        "6919f91740f43dfe78fd9589852c09279113d9e4ae4eb319c17a80db550c7544",
+        "eeaab60e87c57f87b72126a286a280a4c2b2d1f8c3a68790e85b6db35ea11eb8"
+      ]
+    },
+    {
+      "model": "CP-UNC-DA21L3B-LQ",
+      "recordSha256": "d6125cbc3ab5bc2a49db7eb0ba0cf398bd8cff079b4f8a98deaeb89b2079d464",
+      "gallery": [
+        "d2b86b1b5ee2e2d34076fab6e96e927f2a519c00633ceec73206c603a47e011b",
+        "125066e36c04d1306d603b54adf452845f4ec3ce10f0660beaa127c827cf3159",
+        "62e272a25c39cfb59aa5c93dce7f90bd946f8333516e43d7e569519acfa7206a",
+        "0683f997d923532b7204d7929b2dc8e1809731a240a4f59f0c2faa00ffcca3bf",
+        "44552956f681946a864d8a40a0027212d4b60bacfee42883889a05dce1f92d54",
+        "059b63fcefc2777779095d9c86fc7107a51ac3a6d5c9b58af05febf7b79946b9",
+        "01fee2c91b3aefdc235b2acdf95c6638c28f440417c22c4bae3c37c1d3b1f720"
+      ]
+    },
+    {
+      "model": "CP-UNC-DA61L3C-LQ",
+      "recordSha256": "48ef9bfd1e9ef90747a2f5fa6d55a9cfb88a1e6f84fc5d3eef7cc210226e0ba6",
+      "gallery": [
+        "cea90dc6027221aa7f0f1bb9fd5232ea72346a4a2c3e909f1f6d0d31cc3e5731"
+      ]
+    },
+    {
+      "model": "CP-UNC-TA21L3C-Q",
+      "recordSha256": "ecc9ee156f327eff3fff5254f5faf0ace242b987e5c2a6619dfc38649ad1e2a8",
+      "gallery": [
+        "8f1fbb82d969909d8340979aca932572642650085c200d890f85c4fb35c8e58f",
+        "1b1d3939b231395e4bb4aef2a1807f7d9622638a5bc16f38d587c77b66c2f05a",
+        "172054c66ffbbf0f79ba530649f1479731218659f4560a6156aea9d54150d85c",
+        "c16e77b380b65632727e998d24a452141582dd13706a8533731ba4b83e245d29",
+        "015028c375a21969667fcbaab7ec5d1e308557cc5d913d383aece52dff3b86bf",
+        "636bf4eb62673ea566b1a5c6f7fa9314a9405f382adcbb3c7ce830acfcf5f2dc"
+      ]
+    },
+    {
+      "model": "CP-UNC-TA21L3B-LQ",
+      "recordSha256": "16247c99b7460cc4a01c6b7667b42afbf508cceef25ebe7da88118ee8c54ff08",
+      "gallery": [
+        "6699225d0e1a27a2b7ab1c938c5d45fe37c49eea4dd6e7588c336ff086e5cd6f",
+        "a2ce81c14963139a9c53103f3ca1099ff91737a995170ee3cf0710f2158d358d",
+        "64aace9eaedd006a51d4c54dcb142c681723107a28b4fdd76b7f40813f30a800",
+        "7a52c147d75e5f015c7554922a68e1cfaa4194775f2bf1be65fdff5c97d34c8f",
+        "4184cd489a742eae8057ed609141f7bc86354de4e803b3e67f8168534c447a5a",
+        "d6a1290b069ec31e9f7670ba2c4702d2d4c07e9b8022fa228e3b35695a9a2390"
+      ]
+    },
+    {
+      "model": "CP-UNC-TA41L3C-D-Q2",
+      "recordSha256": "04fb25e2d1b4062681d13ab9a2c6c69a4cd03d95cb939a720797c053253e5056",
+      "gallery": [
+        "36753a4d02c2b40def43b89476be26ed86a6d98f787542c8b726a823c19bc14e"
+      ]
+    },
+    {
+      "model": "CP-UNC-TA61L3C-LQ",
+      "recordSha256": "c65dd5d848b0d823ab2263f84f74329f03ef7cecfa3df4c6153ca9a4f9da7273",
+      "gallery": [
+        "6e994159098e36ccfdd8e9d4df123356471ae813fd14d8b65618c6d979009485"
+      ]
+    },
+    {
+      "model": "CP-E21Q",
+      "recordSha256": "e48370315ded3272043b69426361bb769e70941b4b55fd642ff00d8ae8d63db3",
+      "gallery": [
+        "ed594acc1863a52009d584b38d2eae07889ee44b1176366930dfc84f5df11a85"
+      ]
+    },
+    {
+      "model": "CP-E31Q",
+      "recordSha256": "63698959e27db4475ce77d04933a5db8a9680630ee52ad13b7c7d30ebfae0d62",
+      "gallery": []
+    },
+    {
+      "model": "EZ-M32T",
+      "recordSha256": "437d01ca2ce06567bcb0e0c8dcc1fb1baef6dc43f970352d5a066304f6e6ea15",
+      "gallery": [
+        "7cb57b57894268ee15561cfc2dce7154883813a9539ebded31f341152880f65c"
+      ]
+    },
+    {
+      "model": "EZ-R33T",
+      "recordSha256": "8fd330c278449c5a5c68b554ab1ac7b10aad6f96fb6d62d75a50bcaa92c77fa1",
+      "gallery": [
+        "af7385319a320ce0d5b3671af955ebd285606ecfccc0e831902145009589a62c"
+      ]
+    },
+    {
+      "model": "EZ-S35T",
+      "recordSha256": "9610ba733f8599a62f31c80e7c1b0a7956e274e8799b1e2b5834b951c7c7e769",
+      "gallery": [
+        "b04b2a2f4c3f27a3302fc480610f59df865bb1c8cdacd9e1317816cc4254f5fa"
+      ]
+    },
+    {
+      "model": "CP-SL06K",
+      "recordSha256": "83e46819e9fd063edca2ae6e2be9f7905c26d6d76d8270df9263d9db8af2ef94",
+      "gallery": [
+        "33e1b3b6ba10fe78810dc206eca562bd292686a862d50ed823be7f001b46e0bc"
+      ]
+    },
+    {
+      "model": "CP-UNR-104F1",
+      "recordSha256": "f79ab5673afae5119f2799c5755f54b8282a948b719714a3fceb770aea57ae2f",
+      "gallery": [
+        "d48c1d62f61357c66cbe2a22ab6d1d0ee14398973cc5aac509ff1dcc814224fb"
+      ]
+    },
+    {
+      "model": "CP-UNR-4K2081-V4",
+      "recordSha256": "11f2ea54dd557b246b6e4d157e8ed1777a543b2bb879278be73da19adf77fbf2",
+      "gallery": [
+        "bfc38385e75c327167c5da9e257f01196629efce2a2ddc84dc9b0a1c869d6ab7"
+      ]
+    },
+    {
+      "model": "CP-UNR-4K2162-V3",
+      "recordSha256": "21595b3dc4bfcd276e18727c1b088835d98f2bbcf4a5e948ddaee9aab31a94cb",
+      "gallery": [
+        "db84d8bc9209d95ed5158f3347bb95058ae42dc013fca44d7d8302dc6ce28a74"
+      ]
+    },
+    {
+      "model": "CP-UNR-4K4322-V4",
+      "recordSha256": "fd7eaa28dfcdf8a3983aa7610b36cb22b05e736d4e9b3a30210da792eb67ead2",
+      "gallery": [
+        "b1b54bbe68e00273ce3abb10ea62daedd7916b4880a3190b27dd8432769894a9"
+      ]
+    },
+    {
+      "model": "CP-ANW-HP4H2-N65",
+      "recordSha256": "f1a4105be106f8b2786e66f8a3621ee301b800c3266cf0df954e01cb836a0b3a",
+      "gallery": [
+        "7624838a7077edc01b0cf15add32dcb9e50d88607bb84f7cc655e9428ac4ca0f"
+      ]
+    },
+    {
+      "model": "CP-ANW-HPU8H2-N12",
+      "recordSha256": "b4386372a5f2ddfee84dfa35a51e495c7b3e76d07f29fda8970d3dc86d7b7e7c",
+      "gallery": [
+        "a148a6231cb3f9913f1b5eaa8338e4cd4e0d21522e6031144dac2740971608c2"
+      ]
+    }
+  ],
+  "approvals": []
+}
