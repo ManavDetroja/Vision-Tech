@@ -7,6 +7,7 @@ assets/images/products/
 logs/
 reports/
 supabase/.temp/
+deploy/vercel/supabase/.temp/
 **/.env
 **/.env.*
 **/*.pem
