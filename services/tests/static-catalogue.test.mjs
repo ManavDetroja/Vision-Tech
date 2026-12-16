@@ -5,13 +5,14 @@ import { once } from 'node:events';
 import { createServer } from 'node:http';
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { readFile, readdir, realpath, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, readdir, realpath, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { prepareCatalogue, digest, displayPng } from '../package-catalogue.mjs';
 import { serveSiteFile } from '../api/static-site.mjs';
 import { config } from '../../vercel.mjs';
+import { preparePhotos } from '../../scripts/prepare-catalogue-photos.mjs';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const source = JSON.parse(await readFile(join(root, 'js/data/products.json')));
@@ -19,6 +20,29 @@ const manifest = JSON.parse(await readFile(join(root, 'config/catalogue-release.
 const release = { ...manifest, approvals: [] }; // also exercise a complete withdrawal
 const pinned = release.products[0];
 const read = path => readFile(join(root, path));
+
+test('photo preparation respects withdrawals, exact model decisions and existing bytes', async t => {
+  const dir = await realpath(await mkdtemp(join(tmpdir(), 'vt-derivatives-')));
+  t.after(() => rm(dir, { recursive: true }));
+  const run = approvals => preparePhotos(source, { ...release, approvals }, read, dir);
+  const decisions = release.products.flatMap(p => p.gallery.map(sha256 => ({
+    model: p.model, sha256, evidenceRef: 'fixture-only', uploaderRef: 'a', reviewerRef: 'b'
+  })));
+  assert.deepEqual(await run([]), { candidates: 39, approved: 0, models: 0, added: 0 });
+  await assert.rejects(run([{ ...decisions[0], model: 'CP-E31Q' }]), /mismatch/);
+  assert.deepEqual(await readdir(dir), []);
+  assert.equal((await run(decisions.slice(0, 1))).added, 1);
+  assert.deepEqual(await run(decisions), { candidates: 39, approved: 39, models: 18, added: 38 });
+  assert.equal((await run(decisions)).added, 0);
+  const fromDisk = path => readFile(join(dir, path.slice('assets/'.length)));
+  const packaged = await prepareCatalogue(source, { ...release, approvals: decisions }, fromDisk);
+  assert.equal(packaged.files.size, 39);
+  assert.equal((await prepareCatalogue(source, release, fromDisk)).files.size, 0);
+  const file = join(dir, 'catalogue-approved', decisions[0].sha256 + '.png');
+  await writeFile(file, 'synthetic conflict');
+  await assert.rejects(run(decisions), /differs/);
+  assert.equal(await readFile(file, 'utf8'), 'synthetic conflict');
+});
 
 test('release pins 19 records, including all specifications, without archive or private fields', async () => {
   const result = await prepareCatalogue(source, release, async () => assert.fail('Unexpected file read'));
