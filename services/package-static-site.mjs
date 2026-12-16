@@ -25,6 +25,10 @@ if (review) {
 if (mode) {
   const { buildCatalogue } = await import('./package-catalogue.mjs');
   catalogue = await buildCatalogue(review);
+  // Empty releases are valid for withdrawals. Make the consequence explicit.
+  if (!catalogue.files.size) {
+    console.warn('No approved product photos in this build. Every product will display a placeholder.');
+  }
 }
 if(['js','assets','css','admin'].some(dir=>destination.toLowerCase().startsWith(resolve(root,dir).toLowerCase())))throw Error('Choose an output directory outside the input folders.');
 await mkdir(destination); // refuse to reuse a directory containing stale assets
