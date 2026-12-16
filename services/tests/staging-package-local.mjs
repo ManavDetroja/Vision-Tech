@@ -88,9 +88,9 @@ try {
       await page.locator('#contact-type').selectOption('general');
       await page.locator('#contact-message').fill('Synthetic enquiry for the local Preview cookie check.');
       await page.locator('#contact-consent').check();
-      const codeResponse = page.waitForResponse(origin+'/api/enquiries/code',{timeout:5000});
+      const saveResponse = page.waitForResponse(origin+'/api/enquiries',{timeout:5000});
       await page.locator('#contact-submit').click();
-      assert.equal((await codeResponse).status(),503);
+      assert.equal((await saveResponse).status(),503);
       await page.getByText('Staging email delivery is paused.').waitFor({timeout:5000});
       console.log('PASS protected public reads and paused enquiry request with a synthetic Preview cookie');
       await page.goto(origin+'/admin/index.html');

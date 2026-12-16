@@ -1,14 +1,14 @@
 // Assemble the public host from approved directories. Never publish the project root.
-import { mkdir, readdir, copyFile, realpath } from 'node:fs/promises';
-import { join, resolve, dirname, sep } from 'node:path';
+import { writeFile, mkdir, readdir, copyFile, realpath } from 'node:fs/promises';
+import { join, resolve, dirname, basename, sep } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 const root=fileURLToPath(new URL('../',import.meta.url));
 if(!process.argv[2]) throw Error('Supply a new output directory.');
 const destination=resolve(process.argv[2]);
 const mode = process.argv[3];
-if (process.argv.length > 4 || (mode && !['--static-catalogue', '--review-photos'].includes(mode))) {
-  throw Error('Expected an output path and optional --static-catalogue or --review-photos.');
+if (process.argv.length > 4 || (mode && !['--static-catalogue', '--review-photos', '--core'].includes(mode))) {
+  throw Error('Expected an output path and optional --core, --static-catalogue or --review-photos.');
 }
 const review = mode === '--review-photos';
 let catalogue;
@@ -32,9 +32,14 @@ if (mode) {
 }
 if(['js','assets','css','admin'].some(dir=>destination.toLowerCase().startsWith(resolve(root,dir).toLowerCase())))throw Error('Choose an output directory outside the input folders.');
 await mkdir(destination); // refuse to reuse a directory containing stale assets
+const coreAdminPages = new Set(['index.html','dashboard.html','enquiries.html','enquiry-details.html','activity.html','notifications.html']);
 async function copy(relative) {
+  if (mode === '--core' && dirname(relative) === 'admin' && !coreAdminPages.has(basename(relative))) return;
   if (catalogue && relative === join('js', 'data', 'catalogue-mode.js')) return;
   await mkdir(dirname(join(destination,relative)),{recursive:true});
+  if (mode === '--core' && relative === join('js','data','core-site.js')) {
+    return writeFile(join(destination,relative), 'export const coreSite = true;\n', {flag:'wx'});
+  }
   await copyFile(join(root,relative),join(destination,relative));
 }
 async function include(relative,extensions){

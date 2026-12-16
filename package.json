@@ -1,0 +1,12 @@
+{
+  "name": "visiontech-site",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node services/package-static-site.mjs dist --core",
+    "test": "node --test services/tests/*.test.mjs"
+  },
+  "dependencies": {
+    "@netlify/blobs": "11.1.13"
+  }
+}

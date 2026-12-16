@@ -1,3 +1,4 @@
+import { coreSite } from '../data/core-site.js';
 export function updateBell(unread) {
   const badge=document.querySelector('#unread-count');
   if (!badge) return;
@@ -15,7 +16,7 @@ export async function renderNotifications({api,view,heading,esc,date,toast,profi
       updateBell(result.unread);
       const entries=result.notifications.map(n=>{
         const link=n.enquiry_id ? '<a href="enquiry-details.html?id='+encodeURIComponent(n.enquiry_id)+'">Open enquiry</a>' :
-          n.staff_id ? '<a href="staff.html?id='+encodeURIComponent(n.staff_id)+'">View staff account</a>' : '';
+          !coreSite && n.staff_id ? '<a href="staff.html?id='+encodeURIComponent(n.staff_id)+'">View staff account</a>' : '';
         return '<article class="admin-card"><div><h2>'+esc(n.title)+'</h2><small>'+date(n.created_at)+'</small> '+
           (n.read_at?'Read':'<span class="admin-badge">Unread</span>')+'</div>'+link+
           (n.read_at?'':'<button class="button button-outline" data-read="'+esc(n.id)+'" aria-label="Mark as read: '+esc(n.title)+'">Mark as read</button>')+'</article>';

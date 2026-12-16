@@ -32,10 +32,12 @@ export async function verifiedUser(token) {
   return result.data;
 }
 export async function actorFor(req, res, allowed = roles, renewIdle = true) {
-  const id = sessionId(req); const session = sessions.get(id, 'admin', renewIdle);
+  const store = req.adminSessions || sessions;
+  const id = sessionId(req); const session = await store.get(id, 'admin', renewIdle);
   if (!session) { reply(res, 401, { error: 'Sign in to continue.' }, { 'Set-Cookie': sessionCookie() }); return null; }
   try {
     if (session.expiresAt < Date.now() / 1000 + 30) {
+      if (!session.refreshToken) throw new HttpError(401, 'UNAUTHORIZED', 'Sign in again.');
       if (!session.refreshing) session.refreshing = (async () => {
         const result = await authRequest('/token?grant_type=refresh_token', { method: 'POST', body: { refresh_token: session.refreshToken } });
         if (result.status >= 500 || result.status === 429) throw new HttpError(503, 'UNAVAILABLE', 'Authentication is temporarily unavailable. Try again later.');
@@ -47,16 +49,16 @@ export async function actorFor(req, res, allowed = roles, renewIdle = true) {
       try { await session.refreshing; } finally { session.refreshing = null; }
     }
     const user = await verifiedUser(session.accessToken);
-    if (user.id !== session.userId || !sessions.get(id, 'admin', false)) throw new HttpError(401, 'UNAUTHORIZED', 'Sign in again to continue.');
+    if (user.id !== session.userId || !await store.get(id, 'admin', false)) throw new HttpError(401, 'UNAUTHORIZED', 'Sign in again to continue.');
     const profile = await profileFor(user.id, session.accessToken);
-    if (!profile || profile.account_state !== 'ACTIVE' || !roles.includes(profile.role)) {
-      sessions.delete(id); reply(res, 403, { code: 'ACCOUNT_DISABLED', error: 'This account is disabled or not authorized.' }, { 'Set-Cookie': sessionCookie() }); return null;
+    if (!profile || profile.account_state !== 'ACTIVE' || !(req.loginRoles || roles).includes(profile.role)) {
+      await store.delete(id); reply(res, 403, { code: 'ACCOUNT_DISABLED', error: 'This account is disabled or not authorized.' }, { 'Set-Cookie': sessionCookie() }); return null;
     }
     if (!allowed.includes(profile.role)) { reply(res, 403, { error: 'You do not have permission to perform this action.' }); return null; }
     return { session, user, profile };
   } catch (error) {
     if (error.status >= 500) throw error;
-    sessions.delete(id);
+    await store.delete(id);
     reply(res, 401, { error: 'Your session has expired. Sign in again.' }, { 'Set-Cookie': sessionCookie() }); return null;
   }
 }

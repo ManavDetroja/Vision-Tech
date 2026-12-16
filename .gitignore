@@ -43,3 +43,4 @@ backup.env
 *.pgdump
 *.sqlite
 *.sqlite3
+/.netlify/
