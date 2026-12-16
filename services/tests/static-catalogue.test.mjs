@@ -127,6 +127,17 @@ async function build(t, mode) {
   return realpath(dir);
 }
 
+test('owner release covers the pinned 39 derivatives only', async () => {
+  const result = await prepareCatalogue(source, manifest, read);
+  assert.equal(result.files.size,39);
+  const products = JSON.parse(result.json).products;
+  assert.equal(products.filter(p => p.images.length).length,18);
+  assert.deepEqual(products.filter(p => !p.images.length).map(p=>p.model),['CP-E31Q']);
+  const bad = structuredClone(manifest);
+  bad.products[0].gallery[0]='f'.repeat(64);
+  await assert.rejects(prepareCatalogue(source,bad,read),/approval/);
+});
+
 test('the public build excludes the archive and raw JSON, even when present locally', async t => {
   assert.match(config.buildCommand, / --static-catalogue$/);
   const dir = await build(t, '--static-catalogue');
@@ -153,7 +164,7 @@ test('packaged static catalogue and gallery run without an API at the root and u
   timeout: 120000
 }, async t => {
   const site = await build(t, '--static-catalogue');
-  const review = await build(t, '--review-photos');
+  const review = await build(t, '--core');
   const server = createServer((req, res) => {
     const local = req.url.startsWith('/Vision-Tech/');
     if (local) req.url = req.url.slice('/Vision-Tech'.length);

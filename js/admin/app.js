@@ -1,3 +1,4 @@
+import { coreSite } from '../data/core-site.js';
 import { renderProductManager, renderServiceManager } from './product-management.js';
 import { renderNotifications, updateBell } from './notifications.js';
 import { renderEnquiryList, renderEnquiryRecord } from './enquiries.js';
@@ -11,6 +12,11 @@ import { initializeThemeToggle } from '../features/theme.js';
 const base = ADMIN_API_BASE_URL.replace(/\/+$/, '');
 const page = document.body.dataset.adminPage;
 const app = document.querySelector('#admin-app');
+// A history traversal must revalidate the cookie before displaying customer data.
+if (coreSite && page !== 'login') {
+  window.addEventListener('pagehide', () => app?.replaceChildren());
+  window.addEventListener('pageshow', event => { if (event.persisted) location.reload(); });
+}
 let currentProfile = null;
 const esc = (v = '') => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const date = (v) => v ? new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(v)) : '—';
@@ -60,6 +66,7 @@ function renderLogin() {
   if (new URLSearchParams(location.search).has('disabled')) loginStatus.textContent = 'This account is disabled or not authorized. Contact your administrator.';
   const resetForm = document.querySelector('#password-reset-request');
   const resetToggle = document.querySelector('#show-password-reset');
+  if (coreSite && resetToggle) resetToggle.hidden = true;
   resetToggle?.addEventListener('click', () => {
     const shown = !resetForm.hidden;
     resetForm.hidden = shown;
@@ -81,6 +88,7 @@ function renderLogin() {
 
 const links = [['dashboard', 'Overview', 'dashboard.html'], ['enquiries', 'Enquiries', 'enquiries.html'], ['products', 'Products', 'products.html'], ['product-images', 'Product images', 'product-images.html'], ['services', 'Services', 'services.html'], ['staff', 'Staff', 'staff.html'], ['notifications', 'Notifications', 'notifications.html'], ['activity', 'Activity', 'activity.html'], ['settings', 'Settings', 'settings.html']];
 function visibleNavigation(profile) {
+  if (coreSite) return links.filter(([key]) => ['dashboard','enquiries','notifications','activity'].includes(key));
   return links.filter(([key]) => key === 'settings' ? profile.role === 'SUPER_ADMIN' : ['staff', 'products', 'product-images', 'services'].includes(key) ? ['SUPER_ADMIN', 'ADMIN'].includes(profile.role) : true);
 }
 function shell(profile) {

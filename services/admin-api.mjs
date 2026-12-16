@@ -66,7 +66,7 @@ async function handle(req, res) {
   if (path === '/api/admin/overview' && req.method === 'GET') {
     const asOf = new Date().toISOString();
     const events = '/rest/v1/admin_activity?select=action,entity_type,created_at&order=created_at.desc,id.desc&limit=8';
-    const managesStaff = actor.profile.role === 'ADMIN' || actor.profile.role === 'SUPER_ADMIN';
+    const managesStaff = !req.coreSite && ['ADMIN', 'SUPER_ADMIN'].includes(actor.profile.role);
     const countStaff = state => userRequest(`/rest/v1/profiles?role=eq.STAFF&account_state=eq.${state}&select=id&limit=1`, { exactCount: true });
     const staffEvents = '/rest/v1/admin_activity?select=action,entity_type,created_at,actor:profiles!admin_activity_actor_id_fkey!inner(full_name)&actor.role=eq.STAFF&order=created_at.desc,id.desc&limit=8';
     const [stats, recent, dueFollowUps, notifications, activity, enquiryActivity, staff] = await Promise.all([
@@ -106,7 +106,7 @@ async function handle(req, res) {
     const [notes, activity, outbox] = await Promise.all([
       userRequest(`/rest/v1/enquiry_notes?enquiry_id=eq.${id}&select=id,author_id,author:profiles!enquiry_notes_author_id_fkey(full_name),note,created_at&order=created_at.desc,id.desc&limit=26&offset=${(notesPage-1)*25}`),
       userRequest(`/rest/v1/admin_activity?entity_type=eq.ENQUIRY&entity_id=eq.${id}&select=id,actor_id,actor:profiles!admin_activity_actor_id_fkey(full_name),action,details,created_at&order=created_at.desc,id.desc&limit=26&offset=${(historyPage-1)*25}`),
-      ['SUPER_ADMIN', 'ADMIN'].includes(actor.profile.role) ? userRequest(`/rest/v1/email_outbox?enquiry_id=eq.${id}&select=id,status,attempts,last_error,updated_at,sent_at`) : Promise.resolve([])
+      !req.coreSite && ['SUPER_ADMIN', 'ADMIN'].includes(actor.profile.role) ? userRequest(`/rest/v1/email_outbox?enquiry_id=eq.${id}&select=id,status,attempts,last_error,updated_at,sent_at`) : Promise.resolve([])
     ]);
     return reply(res, 200, { enquiry: rows[0], notes: notes.slice(0,25), activity: activity.slice(0,25),
       moreNotes: notes.length > 25, moreHistory: activity.length > 25, email: outbox[0] || null });
@@ -262,9 +262,8 @@ export function createApiServer(beforeApi) {
   server.headersTimeout = 10000;
   return server;
 }
-const server = createApiServer();
-
-if (process.argv[1] && new URL(import.meta.url).pathname.toLowerCase() === new URL(`file://${process.argv[1].replaceAll('\\', '/')}`).pathname.toLowerCase()) {
+if (process.argv[1]?.endsWith('admin-api.mjs') && new URL(import.meta.url).pathname.toLowerCase() === new URL(`file://${process.argv[1].replaceAll('\\', '/')}`).pathname.toLowerCase()) {
+  const server = createApiServer();
   if (!missingConfig().length && notificationWorkerEnabled()) server.once('listening', () => server.once('close', startNotificationWorker()));
   server.listen(config.port, '127.0.0.1', () => console.log(`VisionTech API listening on 127.0.0.1:${config.port}${missingConfig().length ? ` (not configured: ${missingConfig().join(', ')})` : ''}`));
 }

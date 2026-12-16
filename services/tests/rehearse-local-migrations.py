@@ -1,4 +1,4 @@
-"""Rehearse the reviewed two-draft rollout on a new loopback PostgreSQL 17 cluster.
+"""Test direct submission on ten migrations, then historical drafts separately on a new loopback PostgreSQL 17 cluster.
 
 Use local binaries, a clean copy of the pinned Auth migration sources and pgTAP.
 There is no existing-cluster option. Nothing reads a project .env or downloads dependencies.
@@ -96,6 +96,12 @@ def rehearse(args, temp):
         fixture = (ROOT / "deploy/backup/test_recovery.py").read_text("utf8")
         sql(TEMPLATE, fixture[fixture.index("CREATE SCHEMA storage;"):fixture.index("CREATE EXTENSION pgcrypto;")])
         for path in migrations:
+            if path.name == next(iter(DRAFTS)):
+                # Clone the ten-version baseline before the separate, historical OTP draft
+                # revokes the submission RPC. Keep the later SQL regressions isolated.
+                sql("postgres", "create database vt_direct_submission_test template vt_lock_template;")
+                env.update(VT_LOCAL_PSQL=str(psql), VT_LOCAL_PGPORT=str(port))
+                print(run(["node", ROOT / "services/tests/enquiry-otp-postgres-local.mjs"]).stdout, end="")
             sql(TEMPLATE, file=path)
             print("Applied to disposable template:", path.name, flush=True)
         sql(TEMPLATE, "create extension pgtap with schema extensions")
@@ -117,8 +123,6 @@ def rehearse(args, temp):
         total = sql(TEST_DB, "select " + "+".join("(select count(*) from " + table + ")" for table in tables))
         require(total.stdout.strip() == "0", "Unexpected records after SQL fixture rollback")
         print("PASS 15 OTP SQL assertions; fixture rollback verified", flush=True)
-        env.update(VT_LOCAL_PSQL=str(psql), VT_LOCAL_PGPORT=str(port))
-        print(run(["node", ROOT / "services/tests/enquiry-otp-postgres-local.mjs"]).stdout, end="")
         if args.locking_suite:
             command = [sys.executable]
             if os.name == "nt":

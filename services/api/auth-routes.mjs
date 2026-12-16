@@ -24,13 +24,14 @@ async function revoke(token, scope = 'local') {
 export async function authRoutes(req, res, path) {
   if (!path.startsWith('/api/auth/')) return false;
   if (!['GET', 'HEAD'].includes(req.method) && !sameOrigin(req)) throw new HttpError(403, 'FORBIDDEN', 'Request origin is not allowed.');
+  const store = req.adminSessions || sessions;
   if (path === '/api/auth/session' && req.method === 'GET') {
     const actor = await actorFor(req, res);
     if (actor) reply(res, 200, { user: { id: actor.user.id, email: actor.user.email }, profile: actor.profile });
     return true;
   }
   if (path === '/api/auth/logout' && req.method === 'POST') {
-    const id = sessionId(req); const session = sessions.get(id); sessions.delete(id);
+    const id = sessionId(req); const session = await store.get(id); await store.delete(id);
     const providerRevoked = session ? await revoke(session.accessToken) : true;
     reply(res, 200, { signedOut: true, providerRevoked }, { 'Set-Cookie': sessionCookie() }); return true;
   }
@@ -41,12 +42,12 @@ export async function authRoutes(req, res, path) {
     const result = await authRequest('/token?grant_type=password', { method: 'POST', body: { email, password: body.password } });
     if (!result.ok) throw new HttpError(result.status >= 500 ? 503 : 401, 'UNAUTHORIZED', result.status >= 500 ? 'Sign in is temporarily unavailable.' : 'Email or password is incorrect.');
     const pair = tokenPair(result.data); const user = await verifiedUser(pair.accessToken); const profile = await profileFor(user.id, pair.accessToken);
-    if (user.id !== pair.userId || !profile || profile.account_state !== 'ACTIVE' || !roles.includes(profile.role)) {
+    if (user.id !== pair.userId || !profile || profile.account_state !== 'ACTIVE' || !(req.loginRoles || roles).includes(profile.role)) {
       await revoke(pair.accessToken); throw new HttpError(403, 'FORBIDDEN', 'This account is not authorized for the dashboard.');
     }
     await sb('/rest/v1/rpc/record_own_login', { method: 'POST', token: pair.accessToken, body: {} });
-    sessions.delete(sessionId(req));
-    reply(res, 200, { user: { id: user.id, email: user.email }, profile }, { 'Set-Cookie': sessionCookie(sessions.create(pair)) }); return true;
+    await store.delete(sessionId(req));
+    reply(res, 200, { user: { id: user.id, email: user.email }, profile }, { 'Set-Cookie': sessionCookie(await store.create(pair), 'admin', store.maxAge) }); return true;
   }
   if (path === '/api/auth/password-reset' && req.method === 'POST') {
     const body = await readJson(req, 4096); const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
@@ -74,7 +75,7 @@ export async function authRoutes(req, res, path) {
     } else throw new HttpError(401, 'UNAUTHORIZED', 'This reset link is invalid or expired. Request a new reset email.');
     if (!result.ok) throw new HttpError(401, 'UNAUTHORIZED', 'This reset link is invalid or expired. Request a new reset email.');
     const pair = tokenPair(result.data); const user = await verifiedUser(pair.accessToken); const profile = await profileFor(user.id, pair.accessToken);
-    if (user.id !== pair.userId || !profile || profile.account_state !== 'ACTIVE' || !roles.includes(profile.role)) {
+    if (user.id !== pair.userId || !profile || profile.account_state !== 'ACTIVE' || !(req.loginRoles || roles).includes(profile.role)) {
       await revoke(pair.accessToken); throw new HttpError(403, 'FORBIDDEN', 'This account is not authorized.');
     }
     sessions.delete(sessionId(req, 'recovery'));

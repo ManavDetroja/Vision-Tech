@@ -27,7 +27,7 @@ export async function checkLocalPublicPages() {
           await page.waitForFunction(()=>document.querySelector('#total-products')?.textContent==='19');
           assert.ok(await page.locator('#product-grid a[href*="product-details"]').count());
         }
-        if(path==='contact') await page.getByRole('button',{name:'Email me a code'}).waitFor();
+        if(path==='contact') await page.getByRole('button',{name:'Send enquiry'}).waitFor();
         assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),path+' layout');
         console.log('PASS',width,path);passed++;
       }

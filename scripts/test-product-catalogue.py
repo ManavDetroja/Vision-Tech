@@ -73,9 +73,9 @@ def run(output):
             page = context.new_page()
             page.on('pageerror', lambda error: results['consoleErrors'].append(str(error)))
             def expected_failure(url, status):
-                return url == base+'/api/enquiries/code' and status == 503
+                return url == base+'/api/enquiries' and status == 503
             page.on('console', lambda message: results['consoleErrors'].append(message.text) if message.type == 'error' and not
-                    (message.location.get('url') == base+'/api/enquiries/code' and '503' in message.text) else None)
+                    (message.location.get('url') == base+'/api/enquiries' and '503' in message.text) else None)
             page.on('response', lambda response: results['networkFailures'].append({'url': response.url, 'status': response.status}) if
                     response.status >= 400 and not expected_failure(response.url, response.status) else None)
             page.on('requestfailed', lambda request: results['networkFailures'].append({'url': request.url, 'error': request.failure}) if request.failure != 'net::ERR_ABORTED' else None)
@@ -163,7 +163,7 @@ def run(output):
             check('Clear all filters restores 19', page.locator('.product-card').count()==19)
             go(page,'product-details.html?model=UNKNOWN-MODEL')
             check('Unknown route and noindex', page.get_by_role('heading',name='Product not found').is_visible() and page.locator('meta[name="robots"]').get_attribute('content')=='noindex')
-            # Intercept the OTP request in the browser. No POST reaches a backend.
+            # Intercept the enquiry request in the browser. No POST reaches a backend.
             go(page,'contact.html?type=product&model=CP-E21Q')
             page.locator('#contact-submit').click()
             check('Empty form validation', page.locator('[aria-invalid="true"]').count()>0)
@@ -172,15 +172,15 @@ def run(output):
             page.locator('#contact-phone').fill('1234567890')
             page.locator('#contact-message').fill('Synthetic local validation test; never submitted to a backend.')
             page.locator('#contact-consent').check()
-            code_requests = []
-            def unavailable_mail(route):
-                code_requests.append(route.request.method)
-                route.fulfill(status=503, content_type='application/json', body='{"error":"Fixture mail unavailable"}')
-            page.route(base+'/api/enquiries/code', unavailable_mail)
-            with page.expect_response(lambda r: r.url == base+'/api/enquiries/code'):
+            save_requests = []
+            def unavailable_api(route):
+                save_requests.append(route.request.method)
+                route.fulfill(status=503, content_type='application/json', body='{"error":"Fixture API unavailable"}')
+            page.route(base+'/api/enquiries', unavailable_api)
+            with page.expect_response(lambda r: r.url == base+'/api/enquiries'):
                 page.locator('#contact-submit').click()
-            page.get_by_text('Fixture mail unavailable', exact=True).wait_for()
-            check('Unavailable verification preserves enquiry form', code_requests == ['POST'] and page.locator('#contact-name').input_value() == 'Catalogue QA')
+            page.get_by_text('Fixture API unavailable', exact=True).wait_for()
+            check('Unavailable submission preserves enquiry form', save_requests == ['POST'] and page.locator('#contact-name').input_value() == 'Catalogue QA')
             for width,height in [(1440,1000),(768,1024),(390,844)]:
                 page.set_viewport_size({'width':width,'height':height})
                 for route in ['products.html','product-details.html?model=CP-UNC-DA21L3C-Q','product-details.html?model=CP-SL06K','contact.html?type=product&model=CP-E31Q']:

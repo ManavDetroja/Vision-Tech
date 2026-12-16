@@ -1,3 +1,4 @@
+import { coreSite } from '../data/core-site.js';
 const statuses = [
   ['New', 'new'], ['Contacted', 'contacted'], ['In progress', 'inProgress'],
   ['Converted', 'converted'], ['Closed', 'closed']
@@ -55,7 +56,7 @@ export function dashboardMarkup(data, profile, {heading, table, statusBadge, esc
   const quickLabels = { enquiries: 'Manage enquiries', staff: 'Manage staff', products: 'Manage products', settings: 'Admin settings' };
   const quick = links.filter(([key]) => quickLabels[key]).map(([key,,href]) =>
     '<a class="button button-outline" href="' + href + '">' + quickLabels[key] + '</a>').join('');
-  const staff = manager ? card('Staff overview',
+  const staff = manager && !coreSite ? card('Staff overview',
     '<p class="admin-muted">Accounts with the Staff role</p><dl class="dash-staff">' +
     [['Total staff', staffOverview.total], ['Active', staffOverview.active], ['Disabled', staffOverview.disabled]]
       .map(([label,n]) => '<div><dt>' + label + '</dt><dd>' + fmt(n) + '</dd></div>').join('') +
@@ -83,5 +84,5 @@ export function dashboardMarkup(data, profile, {heading, table, statusBadge, esc
     card('Recent administrative activity', activity(data.activity, 'No administrative activity recorded.')) +
     card('Unread notifications', notifications.length ? '<ul class="admin-list">' + notifications.map(n =>
       '<li>' + esc(n.title) + '<small>' + date(n.created_at) + '</small></li>').join('') + '</ul>' : notice('No unread notifications.')) +
-    (manager ? card('Products', '<a href="products.html">' + fmt(s.products) + ' catalogue products</a>') : '') + '</div>';
+    (manager && !coreSite ? card('Products', '<a href="products.html">' + fmt(s.products) + ' catalogue products</a>') : '') + '</div>';
 }

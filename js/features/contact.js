@@ -193,30 +193,17 @@ function bindForm(root, { apiUrl, fetcher }) {
   const status = root.querySelector('#contact-form-status');
   const availability = root.querySelector('#submission-availability');
   const submitButton = root.querySelector('#contact-submit');
-  const verification = root.querySelector('#enquiry-verification');
-  const codeInput = root.querySelector('#enquiry-code');
-  const resend = root.querySelector('#enquiry-resend');
   let retryFingerprint = '';
   let retryKey = '';
   const endpointConfigured = Boolean(apiUrl.trim());
   if (availability) {
     availability.textContent = endpointConfigured
-      ? 'Verify your email before submitting your enquiry.'
+      ? 'Include your phone number so we can respond.'
       : 'Form validation is available, but live enquiry submission is not configured. No enquiry will be sent or saved.';
     availability.classList.toggle('is-configured', endpointConfigured);
   }
-  if (submitButton) submitButton.textContent = endpointConfigured ? 'Email me a code' : 'Check enquiry details';
+  if (submitButton) submitButton.textContent = endpointConfigured ? 'Send enquiry' : 'Check enquiry details';
 
-  function clearCode() {
-    verification.hidden = true;
-    codeInput.value = '';
-    if (endpointConfigured) submitButton.textContent = 'Email me a code';
-  }
-  resend.addEventListener('click', () => {
-    if (submitButton.disabled) return;
-    form.dataset.resend = 'true';
-    form.requestSubmit(submitButton);
-  });
   fields.forEach(([name, selector]) => {
     const field = root.querySelector(selector);
     field?.addEventListener('input', () => {
@@ -257,36 +244,26 @@ function bindForm(root, { apiUrl, fetcher }) {
       return;
     }
 
-    const resendRequested = form.dataset.resend === 'true';
-    delete form.dataset.resend;
     const payload = getFormPayload(form);
     const fingerprint = JSON.stringify(payload);
-    if (fingerprint !== retryFingerprint) clearCode();
     if (!retryKey || fingerprint !== retryFingerprint) {
       retryKey = crypto.randomUUID();
       retryFingerprint = fingerprint;
     }
-    const verifying = !verification.hidden && !resendRequested;
-    if (verifying && !/^\d{6}$/.test(codeInput.value)) {
-      status.textContent = 'Enter the six-digit verification code.';
-      codeInput.focus();
-      return;
-    }
     submitButton.disabled = true;
-    resend.disabled = true;
     submitButton.textContent = 'Sending…';
     form.setAttribute('aria-busy', 'true');
-    status.textContent = verifying ? 'Verifying your enquiry…' : 'Requesting a code…';
+    status.textContent = 'Saving your enquiry…';
     status.classList.add('is-pending');
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 20000);
 
     let response;
     try {
-      response = await fetcher(verifying ? apiUrl : apiUrl + '/code', {
+      response = await fetcher(apiUrl, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'Idempotency-Key': retryKey },
-        body: JSON.stringify(verifying ? { ...payload, code: codeInput.value } : payload),
+        body: JSON.stringify(payload),
         credentials: 'same-origin',
         redirect: 'error',
         referrerPolicy: 'strict-origin-when-cross-origin',
@@ -299,24 +276,15 @@ function bindForm(root, { apiUrl, fetcher }) {
         status.className = 'contact-form-status is-error';
         return;
       }
-      if (!verifying && response.status === 202 && result.verificationRequired === true) {
-        verification.hidden = false;
-        codeInput.value = '';
-        status.textContent = 'Check your email for a six-digit code. You can request another after one minute.';
-        status.className = 'contact-form-status';
-        codeInput.focus();
-        return;
-      }
-      if (!verifying || result.accepted !== true || typeof result.enquiryId !== 'string' || !result.enquiryId || !Number.isFinite(Date.parse(result.savedAt))) {
+      if (![200, 201].includes(response.status) || result.accepted !== true || typeof result.enquiryId !== 'string' || !result.enquiryId || !Number.isFinite(Date.parse(result.savedAt))) {
         throw new Error('The configured service did not accept this enquiry.');
       }
 
       form.reset();
-      clearCode();
       prefillFromUrl(root);
       retryKey = '';
       retryFingerprint = '';
-      status.textContent = 'Your enquiry was saved for processing. This confirms storage, not delivery to a staff member.';
+      status.textContent = 'Your enquiry was saved. Reference ' + result.enquiryId + '.';
       status.className = 'contact-form-status is-success';
     } catch {
       const localApiUnavailable = !response && apiUrl === 'http://127.0.0.1:4175/api/enquiries';
@@ -327,10 +295,9 @@ function bindForm(root, { apiUrl, fetcher }) {
     } finally {
       clearTimeout(timeout);
       submitButton.disabled = false;
-      resend.disabled = false;
-      submitButton.textContent = verification.hidden ? 'Email me a code' : 'Verify and send enquiry';
+      submitButton.textContent = 'Send enquiry';
       form.removeAttribute('aria-busy');
-      if (root.activeElement !== codeInput) status.focus();
+      status.focus();
     }
   });
   submitButton.disabled = false;

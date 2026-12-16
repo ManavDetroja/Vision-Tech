@@ -5,7 +5,6 @@ import { createRateLimiter, clientHash } from './rate-limit.mjs';
 import { saveEnquiry } from './enquiry-service.mjs';
 import { sb } from './supabase.mjs';
 
-import { issueCode, enquiryProof } from './enquiry-verification.mjs';
 
 const permit = createRateLimiter();
 let healthResult; let healthExpires = 0; let healthPending;
@@ -29,7 +28,7 @@ export async function publicRoutes(req, res, path) {
     reply(res, health.ready ? 200 : 503, health);
     return true;
   }
-  if (!['/api/enquiries', '/api/enquiries/code'].includes(path) || req.method !== 'POST') return false;
+  if (path !== '/api/enquiries' || req.method !== 'POST') return false;
   if (!sameOrigin(req)) throw new HttpError(403, 'FORBIDDEN', 'Request origin is not allowed.');
   if (missingPublicConfig().length) throw new HttpError(503, 'UNAVAILABLE', 'Enquiry submission is not available yet.');
   const rateHash = clientHash(req);
@@ -47,15 +46,7 @@ export async function publicRoutes(req, res, path) {
     reply(res, 422, { error: payload[0], fields: payload });
     return true;
   }
-  if (!payload.email) throw new HttpError(422, 'EMAIL_REQUIRED', 'Enter an email address to verify this enquiry.');
-  if (path.endsWith('/code')) {
-    reply(res, 202, await issueCode(payload, key, rateHash));
-    return true;
-  }
-  if (typeof body.code !== 'string' || !/^\d{6}$/.test(body.code)) {
-    throw new HttpError(422, 'CODE_REQUIRED', 'Enter the six-digit code sent to your email.');
-  }
-  const result = await saveEnquiry(payload, key, rateHash, enquiryProof(payload, key, body.code));
+  const result = await saveEnquiry(payload, key, rateHash);
   reply(res, result.duplicate ? 200 : 201, { accepted: true, enquiryId: result.enquiryCode, savedAt: result.createdAt });
   return true;
 }

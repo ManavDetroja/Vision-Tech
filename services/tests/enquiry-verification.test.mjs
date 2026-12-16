@@ -14,12 +14,10 @@ Object.assign(config, { supabaseUrl:'http://127.0.0.1:1', publishableKey:'fixtur
   localOtpRecipient:'qa@example.invalid' });
 const realFetch = globalThis.fetch;
 const challenges = new Map();
-let deliveredCode, failMail = false, providerId = 'fixture', missingRpc = false;
+let providerId = 'fixture', missingRpc = false;
 globalThis.fetch = async (url, options) => {
   const body = options.body && JSON.parse(options.body);
   if (url === 'https://api.resend.com/emails') {
-    if (failMail) return Response.json({}, {status:503});
-    deliveredCode = body.text.match(/\b\d{6}\b/)[0];
     return Response.json({id:providerId});
   }
   assert.equal(new URL(url).origin, config.supabaseUrl);
@@ -30,8 +28,8 @@ globalThis.fetch = async (url, options) => {
     challenges.set(body.p_id, body.p_proof);
     return Response.json('issued');
   }
-  if (path.endsWith('/verify_enquiry_challenge')) {
-    if (challenges.get(body.p_idempotency_key) !== body.p_proof) return Response.json({verified:false});
+  if (path.endsWith('/submit_public_enquiry')) {
+    assert.equal(body.p_proof,undefined);
     return Response.json({accepted:true,enquiryCode:'VT-FIXTURE',createdAt:'2026-01-01T00:00:00Z'});
   }
   if (path.endsWith('/products')) return Response.json([]);
@@ -75,53 +73,32 @@ test('local delivery requires both sender configuration and an exact approved re
     assert.equal(challenges.size,count);
   } finally { Object.assign(config,initial); }
 });
-test('missing OTP RPCs fail closed without leaking database details or acknowledging mail', async () => {
+test('missing submission RPC fails closed without disclosing schema details', async () => {
   missingRpc = true;
   try {
-    const response = await send(randomUUID(),'/code');
-    assert.equal(response.status,503);
+    const response = await send(randomUUID());
+    assert.equal(response.status,502);
     const result = await response.json();
-    assert.equal(result.code,'VERIFICATION_UNAVAILABLE');
-    assert.equal(result.verificationRequired,undefined);
+    assert.equal(result.accepted,false);
     assert.equal(result.error.includes('schema detail'),false);
   } finally { missingRpc = false; }
 });
-test('unverified, blank-email and honeypot submissions stop before persistence', async () => {
-  const key=randomUUID();
-  for (const extra of [{},{email:''},{website:'fixture'}]) assert.equal((await send(key,'',extra)).status,422);
+test('the retired code route cannot issue email and traps cannot submit', async () => {
+  assert.equal((await send(randomUUID(),'/code')).status,404);
+  assert.equal((await send(randomUUID(),'',{website:'fixture'})).status,422);
   assert.equal(challenges.size,0);
 });
-test('HTTP enquiry OTP is captured by loopback SMTP and remains bound to payload and request key', async t => {
-  const capture=await createSmtpCapture();
-  t.after(()=>capture.close());
-  const initial={emailProvider:config.emailProvider,smtpHost:config.smtpHost,smtpPort:config.smtpPort,
-    smtpSecure:config.smtpSecure,smtpUsername:config.smtpUsername,smtpPassword:config.smtpPassword,
-    localOtpRecipient:config.localOtpRecipient,production:config.production};
-  const originalVercelEnv=process.env.VERCEL_ENV;
+test('submission does not depend on email or challenge issuance',async () => {
+  const saved = config.emailProvider;
   try {
-    Object.assign(config,{emailProvider:'smtp',smtpHost:capture.host,smtpPort:capture.port,smtpSecure:false,
-      smtpUsername:'',smtpPassword:'',localOtpRecipient:payload.email,production:false});
-    delete process.env.VERCEL_ENV;
-    const key=randomUUID();
-    const before=capture.messages.length;
-    const reply=await send(key,'/code');
-    assert.equal(reply.status,202);
-    const acknowledgement=await reply.json();
-    assert.deepEqual(acknowledgement,{verificationRequired:true,expiresIn:600,resendAfter:60});
-    deliveredCode=extractOtp(await capture.waitForMessage(before));
-    assert.equal(JSON.stringify(acknowledgement).includes(deliveredCode),false);
-    assert.equal((await send(key,'/code')).status,429);
-    const code=deliveredCode;
-    for(const change of [{email:'other@example.invalid'},{message:payload.message+' Changed.'}]) {
-      assert.equal((await send(key,'',{...change,code})).status,422);
+    config.emailProvider='disabled';
+    for (const email of ['',payload.email]) {
+      const response = await send(randomUUID(),'',{email});
+      assert.equal(response.status,201);
+      assert.equal((await response.json()).enquiryId,'VT-FIXTURE');
     }
-    assert.equal((await send(randomUUID(),'',{code})).status,422);
-    assert.equal((await send(key,'',{code})).status,201);
-  } finally {
-    Object.assign(config,initial);
-    if(originalVercelEnv===undefined) delete process.env.VERCEL_ENV;
-    else process.env.VERCEL_ENV=originalVercelEnv;
-  }
+    assert.equal(challenges.size,0);
+  } finally {config.emailProvider=saved;}
 });
 test('missing sender and failed SMTP provider never acknowledge code dispatch', async () => {
   const initial={emailFrom:config.emailFrom,emailProvider:config.emailProvider,smtpHost:config.smtpHost,
@@ -129,26 +106,24 @@ test('missing sender and failed SMTP provider never acknowledge code dispatch', 
     smtpPassword:config.smtpPassword,localOtpRecipient:config.localOtpRecipient};
   try {
     config.emailFrom='invalid';
-    assert.equal((await send(randomUUID(),'/code')).status,503);
+    await assert.rejects(issueCode(payload,randomUUID(),'fixture'),{status:503});
     config.emailFrom=initial.emailFrom;
     const sink=await createSmtpCapture();
     const closedPort=sink.port;
     await sink.close();
     Object.assign(config,{emailProvider:'smtp',smtpHost:'127.0.0.1',smtpPort:closedPort,smtpSecure:false,
       smtpUsername:'',smtpPassword:'',localOtpRecipient:payload.email});
-    assert.equal((await send(randomUUID(),'/code')).status,503);
-  } finally {Object.assign(config,initial);failMail=false;}
+    await assert.rejects(issueCode(payload,randomUUID(),'fixture'),{status:503});
+  } finally {Object.assign(config,initial);}
 });
 test('malformed successful provider responses never acknowledge code dispatch', async () => {
   try {
     for (providerId of [null, 123, {}, '   ']) {
-      const response = await send(randomUUID(), '/code');
-      assert.equal(response.status, 503);
-      assert.equal((await response.json()).code, 'EMAIL_UNAVAILABLE');
+      await assert.rejects(issueCode(payload,randomUUID(),'fixture'),{status:503,code:'EMAIL_UNAVAILABLE'});
     }
   } finally { providerId = 'fixture'; }
 });
-test('mobile Chromium verifies and submits an enquiry through the Node API with isolated transports', {
+test('mobile Chromium submits a phone-only enquiry through the Node API with isolated transports', {
   skip:!process.env.VT_PLAYWRIGHT_MODULE && 'Set VT_PLAYWRIGHT_MODULE to a local Playwright installation.'
 }, async () => {
   const {chromium}=createRequire(import.meta.url)(process.env.VT_PLAYWRIGHT_MODULE);
@@ -158,24 +133,13 @@ test('mobile Chromium verifies and submits an enquiry through the Node API with 
     const errors=[];page.on('pageerror',e=>errors.push(e.name));
     await page.route('**/*',route=>new URL(route.request().url()).origin===config.appOrigin ? route.continue():route.abort());
     await page.goto(config.appOrigin+'/contact.html');
-    for(const key of ['name','email','phone','message']) await page.locator('[name="'+key+'"]').fill(payload[key]);
+    for(const key of ['name','phone','message']) await page.locator('[name="'+key+'"]').fill(payload[key]);
     await page.locator('#contact-type').selectOption('general');
     await page.locator('#contact-consent').check();
     await page.locator('#contact-submit').click();
-    await page.locator('#enquiry-code:visible').waitFor();
-    await page.locator('#enquiry-code').fill(deliveredCode);
-    await page.locator('#contact-submit').click();
+    assert.equal(await page.locator('#enquiry-code').count(),0);
     await page.locator('#contact-form-status.is-success').waitFor();
     assert.deepEqual(errors,[]);
     assert.equal(await page.locator('#contact-email').inputValue(),'');
   } finally {await browser.close();}
 });
-
-function extractOtp(message) {
-  const body=message.match(/Content-Transfer-Encoding: base64\r\n\r\n([A-Za-z0-9+/=\r\n]+)/);
-  assert.ok(body,'captured synthetic SMTP mail has a MIME body');
-  const text=Buffer.from(body[1].replace(/\s/g,''),'base64').toString('utf8');
-  const match=text.match(/\b(\d{6})\b/);
-  assert.ok(match,'captured local SMTP body contains a six-digit code');
-  return match[1];
-}

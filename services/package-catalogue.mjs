@@ -75,7 +75,16 @@ export async function prepareCatalogue(records, release, read = input, review = 
       records.length !== release.products.length) {
     throw Error('Incomplete catalogue release');
   }
-  for (const { model, sha256, evidenceRef, uploaderRef, reviewerRef } of release.approvals) {
+  // The owner's one-time permission covers only the original model/digest pairs.
+  // A different photo or model must pass the independent review path below.
+  const ownerBatch = digest(JSON.stringify(release.products.map(p => [p.model, p.gallery]))) ===
+    'ba75898c3102b9fca048c084e0b3bf181605be6297063a0f6fd0b98edc6f98a7';
+  for (const { model, sha256, ownerConfirmation, evidenceRef, uploaderRef, reviewerRef } of release.approvals) {
+    if (ownerConfirmation === 'Manav-20261216' && ownerBatch && !approved.has(sha256) &&
+        release.products.some(p => p.model === model && p.gallery.includes(sha256))) {
+      approved.set(sha256, model);
+      continue;
+    }
     // References identify the independently reviewed decision. The build does
     // not issue rights approvals or grant access to the underlying evidence.
     if (![evidenceRef, uploaderRef, reviewerRef].every(v => typeof v === 'string' && /^[\w-]{1,100}$/.test(v)) ||

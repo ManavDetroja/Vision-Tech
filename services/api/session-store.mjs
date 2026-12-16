@@ -34,8 +34,8 @@ export function sessionId(req, kind = 'admin') {
   const id = values[0].slice(name.length + 1);
   return /^[A-Za-z0-9_-]{43}$/.test(id) ? id : '';
 }
-export function sessionCookie(id = '', kind = 'admin') {
-  const age = !id ? 0 : kind === 'admin' ? 28800 : kind === 'request' ? 1800 : 600;
+export function sessionCookie(id = '', kind = 'admin', maxAge = 28800) {
+  const age = !id ? 0 : kind === 'admin' ? maxAge : kind === 'request' ? 1800 : 600;
   const secure = config.production || config.appOrigin.startsWith('https://');
   return `${names[kind]}=${id}; HttpOnly; Path=/api; SameSite=Strict; Max-Age=${age}${secure ? '; Secure' : ''}`;
 }

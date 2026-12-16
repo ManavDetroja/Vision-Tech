@@ -1,4 +1,5 @@
-// Run in a fresh disposable vt_master_otp_test database with the project migrations applied.
+// The historical filename is retained for local tooling. No OTP draft is needed.
+// Run in a fresh disposable vt_direct_submission_test database with the ten baseline migrations applied.
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { spawn } from 'node:child_process';
@@ -6,11 +7,10 @@ import { once } from 'node:events';
 import { createApiServer } from '../admin-api.mjs';
 import { config } from '../api/config.mjs';
 import { processDelivery } from '../api/notification-mail.mjs';
-import { createSmtpCapture } from './helpers/smtp-capture.mjs';
 
 const port=Number(process.env.VT_LOCAL_PGPORT);
 assert.ok(Number.isInteger(port) && port>1024 && port<=65535,'Specify the disposable local PG port');
-const db='vt_master_otp_test';
+const db='vt_direct_submission_test';
 function query(sql, variables={}) {
   return new Promise((resolve,reject)=>{
     const args=['-XAtqw','-h','127.0.0.1','-p',String(port),'-U','postgres','-d',db,'-v','ON_ERROR_STOP=1'];
@@ -26,65 +26,56 @@ function query(sql, variables={}) {
 assert.equal(await query("select current_database()||'|'||inet_server_addr()||'|'||inet_server_port()"),db+'|127.0.0.1/32|'+port);
 assert.equal(await query('select count(*) from public.enquiries'), '0');
 assert.equal(await query('select count(*) from auth.users'),'0');
-const smtp = await createSmtpCapture();
 const realFetch=globalThis.fetch;
-Object.assign(config,{supabaseUrl:'http://127.0.0.1:1',publishableKey:'fixture',secretKey:'fixture',rateSecret:'local-fixture'.repeat(4),
-  emailProvider:'smtp',emailFrom:'VisionTech Test <qa@example.invalid>',smtpHost:smtp.host,smtpPort:smtp.port,smtpSecure:false,
-  smtpUsername:'',smtpPassword:'',localOtpRecipient:'otp-test@example.invalid'});
-let code;
+Object.assign(config,{supabaseUrl:'http://127.0.0.1:1',publishableKey:'fixture',secretKey:'fixture',
+  rateSecret:'local-fixture'.repeat(4),emailProvider:'disabled',emailFrom:'test@example.invalid'});
 globalThis.fetch=async(url,opts)=>{
   const b=JSON.parse(opts.body);
-  const issue=url===config.supabaseUrl+'/rest/v1/rpc/issue_enquiry_challenge';
-  assert.ok(issue || url===config.supabaseUrl+'/rest/v1/rpc/verify_enquiry_challenge');
-  const vars=Object.fromEntries(Object.entries(b).map(([k,v])=>[k,typeof v==='string'?v:JSON.stringify(v)]));
-  const stmt=issue ? "select public.issue_enquiry_challenge(:'p_id',:'p_email_tag',:'p_ip_tag',:'p_proof')" :
-    "select public.verify_enquiry_challenge(:'p_payload'::jsonb,:'p_idempotency_key',:'p_rate_hash',:'p_proof')";
-  const result=await query("begin;set local role service_role;set local request.jwt.claim.role='service_role';"+stmt+";commit;",vars);
-  return Response.json(issue ? result : JSON.parse(result));
+  assert.equal(url,config.supabaseUrl+'/rest/v1/rpc/submit_public_enquiry');
+  const vars={body:JSON.stringify(b.p_payload),key:b.p_idempotency_key,hash:b.p_rate_hash};
+  const result=await query("begin;set local role service_role;set local request.jwt.claim.role='service_role';"+
+    "select public.submit_public_enquiry(:'body'::jsonb,:'key',:'hash');commit;",vars);
+  return Response.json(JSON.parse(result));
 };
 const server=createApiServer();server.listen(0,'127.0.0.1');await once(server,'listening');
 config.appOrigin='http://127.0.0.1:'+server.address().port;
 const key=randomUUID();
-const body={name:'Isolated QA',email:'otp-test@example.invalid',phone:'2025550154',message:'Synthetic end to end request in a disposable database.',consent:true,enquiryType:'general'};
+const body={name:'Isolated QA',email:'',phone:'2025550154',message:'Synthetic end to end request in a disposable database.',consent:true,enquiryType:'general'};
 async function post(suffix,extra={}) {
   const r=await realFetch(config.appOrigin+'/api/enquiries'+suffix,{method:'POST',headers:{
     'Content-Type':'application/json',Origin:config.appOrigin,'Idempotency-Key':key},body:JSON.stringify({...body,...extra})});
   return [r.status,await r.json()];
 }
 try {
-  assert.equal((await post(''))[0],422);
-  let smtpIndex=smtp.messages.length;
-  assert.equal((await post('/code'))[0],202);
-  code=extractOtp(await smtp.waitForMessage(smtpIndex));
-  assert.equal((await post('/code'))[0],429);
-  const wrongCode = (code.startsWith('0') ? '1' : '0') + code.slice(1);
-  assert.equal((await post('',{code:wrongCode}))[0],422);
-  await query("update vt_verification.enquiry_email_challenges set issued_at=now()-interval '11 minutes' where request_id=:'id'",{id:key});
-  assert.equal((await post('',{code}))[0],422);
-  smtpIndex=smtp.messages.length;
-  assert.equal((await post('/code'))[0],202);
-  code=extractOtp(await smtp.waitForMessage(smtpIndex));
-  assert.equal((await post('',{code,email:'other@example.invalid'}))[0],422);
+  assert.equal((await post('/code'))[0],404);
+  assert.equal((await post('',{phone:'invalid'}))[0],422);
   assert.equal(await query('select count(*) from public.enquiries'),'0');
-  console.log('PASS HTTP cooldown, wrong and expired code rejection, resend and payload binding');
-  const replies=await Promise.all([post('',{code}),post('',{code})]);
+  const replies=await Promise.all([post(''),post('')]);
   assert.deepEqual(replies.map(r=>r[0]).sort(),[200,201]);
   assert.equal(replies[0][1].enquiryId,replies[1][1].enquiryId);
-  const retry = await post('',{code});
+  const retry = await post('');
   assert.equal(retry[0],200);
   assert.equal(retry[1].enquiryId,replies[0][1].enquiryId);
-  assert.equal((await post('/code'))[0],409);
   assert.equal(await query("select (select count(*) from public.enquiries)||'|'||(select count(*) from public.email_outbox)||'|'||(select count(*) from public.notification_delivery where outbox_id is not null)"),'1|1|1');
-  console.log('PASS HTTP to real PostgreSQL: no unverified records, one receipt on concurrent verification, one enquiry/outbox/delivery job');
+  console.log('PASS HTTP to real PostgreSQL: one receipt on concurrent phone-only submission, one enquiry/outbox/delivery job');
   const stored=JSON.parse(await query("select json_build_array(customer_name,customer_email,customer_phone,customer_message,status) from public.enquiries"));
   assert.deepEqual(stored,[body.name,body.email,body.phone,body.message,'NEW']);
-  // Separate synthetic email tags isolate the existing per-IP admission limit.
+  const admin=randomUUID();
+  await query("insert into auth.users(id,email) values(:'actor','admin@example.invalid');"+
+    "update public.profiles set role='ADMIN',account_state='ACTIVE' where id=:'actor';",{actor:admin});
+  const manage = sql => query("begin;set local role authenticated;set local request.jwt.claim.role='authenticated';"+
+    "set local request.jwt.claim.sub=:'actor';"+sql+";commit;",{actor:admin,key});
+  assert.equal(await manage("select customer_message from public.enquiries where idempotency_key=:'key'"),body.message);
+  assert.equal(await manage("select (public.admin_update_enquiry_status((select id from public.enquiries where idempotency_key=:'key'),'CONTACTED')).status"),'CONTACTED');
+  assert.equal(await manage("select status from public.enquiries where idempotency_key=:'key'"),'CONTACTED');
+  assert.equal(await query("select count(*) from public.admin_activity where action='ENQUIRY_STATUS_CHANGED' and actor_id=:'actor'",{actor:admin}),'1');
+  assert.equal(await query("select has_function_privilege('anon','public.submit_public_enquiry(jsonb,uuid,text)','execute') or has_function_privilege('authenticated','public.submit_public_enquiry(jsonb,uuid,text)','execute')"),'f');
+  assert.equal(await query("select count(*) from public.enquiries where idempotency_key=:'key' and customer_email=''",{key}),'1');
+  console.log('PASS authenticated admin read, status persistence, audit entry, RPC isolation');
   for(let i=1;i<=6;i++){
-    const args={id:randomUUID(),tag:String(i).repeat(64),body:JSON.stringify(body)};
     const run=()=>query("begin;set local role service_role;set local request.jwt.claim.role='service_role';"+
-      "select public.issue_enquiry_challenge(:'id',:'tag',repeat('7',64),repeat('9',64));"+
-      "select public.verify_enquiry_challenge(:'body',:'id',repeat('8',64),repeat('9',64));commit;",args);
-    if(i<=5) assert.equal(JSON.parse((await run()).split(/\r?\n/).pop()).accepted,true);
+      "select public.submit_public_enquiry(:'body',:'id',repeat('8',64));commit;",{id:randomUUID(),body:JSON.stringify(body)});
+    if(i<=5) assert.equal(JSON.parse(await run()).accepted,true);
     else await assert.rejects(run,/Disposable SQL operation failed/);
   }
   assert.equal(await query('select count(*) from public.enquiries'),'6');
@@ -92,16 +83,6 @@ try {
   await verifyDelivery(key);
 } finally {
   globalThis.fetch=realFetch;server.closeAllConnections();await new Promise(r=>server.close(r));
-  await smtp.close();
-}
-
-function extractOtp(message) {
-  const body=message.match(/Content-Transfer-Encoding: base64\r\n\r\n([A-Za-z0-9+/=\r\n]+)/);
-  assert.ok(body,'captured synthetic SMTP mail has a MIME body');
-  const text=Buffer.from(body[1].replace(/\s/g,''),'base64').toString('utf8');
-  const match=text.match(/\b(\d{6})\b/);
-  assert.ok(match,'captured local SMTP body contains a six-digit code');
-  return match[1];
 }
 
 // Exercise the real worker and SQL triggers using a targeted disposable outbox.
