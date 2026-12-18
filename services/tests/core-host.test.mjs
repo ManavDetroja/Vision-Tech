@@ -13,7 +13,16 @@ import visiontech from '../../netlify/functions/visiontech.mjs';
 import {config} from '../api/config.mjs';
 import {hostedSessions} from '../api/hosted-sessions.mjs';
 
-const origin='https://visiontech.invalid', password=randomUUID(), token=randomUUID();
+const vercel = new URL(import.meta.url).search === '?vercel';
+const origin=vercel ? 'https://vt-isolated-fixture.vercel.app' : 'https://visiontech.invalid';
+const password=randomUUID(), token=randomUUID();
+const records=new Map();
+let storeUnavailable=false, submissionUnavailable=false, revocations=0;
+const routingEnv={VERCEL_ENV:'preview', VERCEL_BRANCH_URL:new URL(origin).host,
+  VERCEL_GIT_COMMIT_REF:'feature/visiontech-staging-infrastructure',VISIONTECH_CORE_API:'enabled',
+  APP_ORIGIN:origin, SUPABASE_URL:'https://fszrsispjxunckknphaw.supabase.co'};
+let routes;
+
 const user={id:randomUUID(),email:'owner@example.invalid'};
 const profile={id:user.id,role:'ADMIN',account_state:'ACTIVE',full_name:'Synthetic Manager'};
 const root=await mkdtemp(join(tmpdir(),'vt-core-'));
@@ -28,11 +37,41 @@ before(async()=>{
   Object.assign(config,{appOrigin:origin,supabaseUrl:'https://fszrsispjxunckknphaw.supabase.co',
     publishableKey:'fixture',secretKey:'fixture-private',rateSecret:randomUUID(),emailProvider:'disabled'});
   process.env.NOTIFICATION_WORKER_ENABLED='false';
+  if (vercel) {
+    Object.assign(process.env, routingEnv, {SUPABASE_PUBLISHABLE_KEY:config.publishableKey,
+      SUPABASE_SECRET_KEY:config.secretKey, RATE_LIMIT_HASH_SECRET:config.rateSecret, EMAIL_PROVIDER:'disabled'});
+    const {config:build}=await import('../../vercel.mjs');
+    assert.match(build.buildCommand,/--core$/);
+    routes=build.routes;
+  }
   globalThis.fetch=async(input,options={})=>{
     const url=new URL(input.url||input), path=url.pathname;
     if(url.origin===address) return realFetch(input,options);
     assert.equal(url.origin,config.supabaseUrl);
     const data=options.body && JSON.parse(options.body);
+    if(path==='/rest/v1/visiontech_admin_sessions') {
+      assert.ok(vercel);
+      assert.equal(options.headers.apikey,'fixture-private');
+      assert.equal(options.headers.Authorization,undefined);
+      if (storeUnavailable) return Response.json({}, {status:503});
+      const key=url.searchParams.get('session_hash')?.slice(3);
+      if (options.method==='POST') {
+        assert.deepEqual(Object.keys(data).sort(),['ciphertext','session_hash']);
+        assert.match(data.session_hash,/^[a-f0-9]{64}$/);
+        assert.equal(Buffer.from(data.ciphertext,'base64').includes(token),false);
+        assert.equal(records.has(data.session_hash),false);
+        records.set(data.session_hash,data.ciphertext);
+      } else if (options.method==='DELETE') {
+        if (key) records.delete(key);
+        else assert.match(url.search,/expires_at=lt\./);
+      } else {
+        assert.ok(key);
+        assert.match(url.search,/expires_at=gt\./);
+        return Response.json(records.has(key) ? [{ciphertext:records.get(key)}] : []);
+      }
+      return new Response(null,{status:204});
+    }
+    if (path==='/auth/v1/logout') revocations++;
     if(path==='/auth/v1/token'){
       assert.equal(url.search,'?grant_type=password');
       if(data.email!==user.email || data.password!==password) return Response.json({}, {status:400});
@@ -40,6 +79,7 @@ before(async()=>{
     }
     if(path==='/rest/v1/rpc/submit_public_enquiry'){
       assert.equal(options.headers.apikey,'fixture-private');
+      if (submissionUnavailable) return Response.json({}, {status:503});
       const p=data.p_payload;
       row={id:randomUUID(),enquiry_code:'VT-CORE-001',customer_name:p.name,customer_phone:p.phone,
         customer_email:p.email,customer_message:p.message,status:'NEW',enquiry_type:'GENERAL_ENQUIRY',created_at:new Date().toISOString()};
@@ -68,7 +108,20 @@ after(async()=>{
   await local.stop();
   await rm(root,{recursive:true});
 });
-const dispatch = req => visiontech(req,{ip:'127.0.0.1'});
+async function dispatch(req) {
+  if (!vercel) return visiontech(req,{ip:'127.0.0.1'});
+  const url=new URL(req.url);
+  const rule=routes.find(r=>r.dest && new RegExp(r.src).test(url.pathname) && r.has?.[0].value===url.host);
+  assert.ok(rule,'No native route for '+url.pathname);
+  const rewritten=new URL(url.pathname.replace(new RegExp(rule.src),rule.dest),origin);
+  assert.equal(rewritten.pathname,'/api/core');
+  for(const [k,v] of url.searchParams) rewritten.searchParams.append(k,v);
+  const next=new Request(rewritten,req);
+  next.headers.set('x-vercel-forwarded-for','192.0.2.7');
+  // Force a fresh function entry point per request, sharing only the test database.
+  const handler=await import('../../api/core.js?call='+randomUUID());
+  return handler[req.method](next);
+}
 const request=(path,body,cookie='',source=origin)=>dispatch(new Request(origin+'/api/'+path,{
   method:body?'POST':'GET',headers:{origin:source,cookie,'content-type':'application/json'},
   body:body?JSON.stringify(body):undefined}));
@@ -90,7 +143,31 @@ test('host rejects misconfiguration, cross-origin access, invalid credentials an
   try {assert.equal((await request('auth/session')).status,503);}
   finally {config.supabaseUrl=current;}
 });
-test('actual function and loopback Blobs persist across calls, revoke on disable and reject logout replay',async()=>{
+if (vercel) test('an unavailable database never produces a contact success receipt',async()=>{
+  submissionUnavailable=true;
+  try {
+    const res=await dispatch(new Request(origin+'/api/enquiries',{method:'POST',
+      headers:{origin,'content-type':'application/json','idempotency-key':randomUUID()},
+      body:JSON.stringify({name:'Synthetic Customer',phone:'2025550154',enquiryType:'general',
+        consent:true,message:'Disposable enquiry to verify a database failure.'})}));
+    assert.equal(res.status,502);
+    const payload=await res.json();
+    assert.equal(payload.accepted,false);
+    assert.ok(!payload.enquiryId);
+    assert.equal(row,undefined);
+  } finally { submissionUnavailable=false; }
+});
+if (vercel) test('store failure revokes the new Auth grant and never issues a cookie', async()=>{
+  const before=revocations;
+  storeUnavailable=true;
+  try {
+    const response=await request('auth/login',credentials);
+    assert.equal(response.status,503);
+    assert.equal(response.headers.get('set-cookie'),null);
+    assert.equal(revocations,before+1);
+  } finally { storeUnavailable=false; }
+});
+test((vercel?'Vercel and simulated REST':'Netlify and loopback Blobs')+' persist across calls, revoke on disable and reject logout replay',async()=>{
   for(const role of ['SUPER_ADMIN','ADMIN']){
     profile.role=role;
     const login=await request('auth/login',credentials);
@@ -110,9 +187,10 @@ test('actual function and loopback Blobs persist across calls, revoke on disable
       assert.equal((await request('auth/logout',{},cookie)).status,200);
     }
     assert.equal((await request('auth/session',null,cookie)).status,401);
+    if(vercel) assert.equal(records.size,0);
   }
 });
-test('encrypted, origin-bound sessions expire without a renewal race',async()=>{
+if (!vercel) test('encrypted, origin-bound sessions expire without a renewal race',async()=>{
   const store=getStore({name:'expiry-test',consistency:'strong'});
   let time=Date.now();
   const session=()=>hostedSessions(store,origin,()=>time);
@@ -127,7 +205,7 @@ test('encrypted, origin-bound sessions expire without a renewal race',async()=>{
   assert.equal(await session().get(id),null);
   assert.equal(await store.get(key),null);
 });
-test('packaged HTTPS form, cookie login, dashboard, list, detail, status, refresh and logout in Chromium',{
+test((vercel?'Vercel':'Netlify')+' packaged HTTPS form, cookie login, dashboard, list, detail, status, refresh and logout in Chromium',{
   skip:!process.env.VT_PLAYWRIGHT_MODULE,timeout:60000
 },async t=>{
   const site=join(root,'site');

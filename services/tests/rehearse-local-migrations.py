@@ -100,6 +100,34 @@ def rehearse(args, temp):
                 # Clone the ten-version baseline before the separate, historical OTP draft
                 # revokes the submission RPC. Keep the later SQL regressions isolated.
                 sql("postgres", "create database vt_direct_submission_test template vt_lock_template;")
+                sql("vt_direct_submission_test", file=ROOT / "deploy/vercel/supabase/migrations/20261216122416_vercel_admin_sessions.sql")
+                review = (ROOT / "deploy/vercel/check-readiness.sql").read_text()
+                inventory, count, _ = review.split(";", 2)
+                checks = sql("vt_direct_submission_test", inventory).stdout
+                require("missing" not in checks and "RLS OFF" not in checks and "visiontech_admin_sessions" in checks,
+                        "Unexpected application schema or RLS during read-only inventory")
+                require(sql("vt_direct_submission_test", count).stdout.strip() == "0",
+                        "Unexpected initial active administrator")
+                print("PASS read-only schema/permission inventory and aggregate admin count")
+                checks = sql("vt_direct_submission_test", """
+                    begin;
+                    select relrowsecurity from pg_class where oid='public.visiontech_admin_sessions'::regclass;
+                    select not has_table_privilege(r, 'public.visiontech_admin_sessions',
+                        'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+                    from unnest(array['anon','authenticated']) roles(r);
+                    select not has_table_privilege('service_role', 'public.visiontech_admin_sessions',
+                        'UPDATE,TRUNCATE,REFERENCES,TRIGGER');
+                    set local role service_role;
+                    insert into public.visiontech_admin_sessions(session_hash,ciphertext)
+                      values (repeat('a',64),repeat('x',80));
+                    select count(*)=1 from public.visiontech_admin_sessions
+                      where session_hash=repeat('a',64) and expires_at=now()+interval '30 minutes';
+                    delete from public.visiontech_admin_sessions where session_hash=repeat('a',64);
+                    select count(*)=0 from public.visiontech_admin_sessions;
+                    rollback;
+                """)
+                require(checks.stdout.splitlines() == ["t"]*6, "Session store ACL, expiry or CRUD validation failed")
+                print("PASS 6 Vercel session checks on the ten-version clone (RLS, grants, service insert/read/delete, TTL)")
                 env.update(VT_LOCAL_PSQL=str(psql), VT_LOCAL_PGPORT=str(port))
                 print(run(["node", ROOT / "services/tests/enquiry-otp-postgres-local.mjs"]).stdout, end="")
             sql(TEMPLATE, file=path)

@@ -41,13 +41,23 @@ export async function authRoutes(req, res, path) {
     if (!emailValid(email) || typeof body.password !== 'string' || !body.password || body.password.length > 256) throw new HttpError(400, 'BAD_REQUEST', 'Enter a valid email and password.');
     const result = await authRequest('/token?grant_type=password', { method: 'POST', body: { email, password: body.password } });
     if (!result.ok) throw new HttpError(result.status >= 500 ? 503 : 401, 'UNAUTHORIZED', result.status >= 500 ? 'Sign in is temporarily unavailable.' : 'Email or password is incorrect.');
-    const pair = tokenPair(result.data); const user = await verifiedUser(pair.accessToken); const profile = await profileFor(user.id, pair.accessToken);
-    if (user.id !== pair.userId || !profile || profile.account_state !== 'ACTIVE' || !(req.loginRoles || roles).includes(profile.role)) {
-      await revoke(pair.accessToken); throw new HttpError(403, 'FORBIDDEN', 'This account is not authorized for the dashboard.');
+    const pair = tokenPair(result.data);
+    try {
+      const user = await verifiedUser(pair.accessToken);
+      const profile = await profileFor(user.id, pair.accessToken);
+      if (user.id !== pair.userId || !profile || profile.account_state !== 'ACTIVE' || !(req.loginRoles || roles).includes(profile.role)) {
+        throw new HttpError(403, 'FORBIDDEN', 'This account is not authorized for the dashboard.');
+      }
+      await sb('/rest/v1/rpc/record_own_login', { method: 'POST', token: pair.accessToken, body: {} });
+      await store.delete(sessionId(req));
+      const id = await store.create(pair);
+      reply(res, 200, { user: { id: user.id, email: user.email }, profile }, { 'Set-Cookie': sessionCookie(id, 'admin', store.maxAge) });
+      return true;
+    } catch (error) {
+      // An Auth grant alone is insufficient if the role check or session store failed.
+      await revoke(pair.accessToken);
+      throw error;
     }
-    await sb('/rest/v1/rpc/record_own_login', { method: 'POST', token: pair.accessToken, body: {} });
-    await store.delete(sessionId(req));
-    reply(res, 200, { user: { id: user.id, email: user.email }, profile }, { 'Set-Cookie': sessionCookie(await store.create(pair), 'admin', store.maxAge) }); return true;
   }
   if (path === '/api/auth/password-reset' && req.method === 'POST') {
     const body = await readJson(req, 4096); const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
