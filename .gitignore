@@ -25,6 +25,7 @@ VisionTech-Product-Images.zip
 *.log
 /.vercel/
 /dist/
+/.vt-package-*/
 /backups/
 /tmp/
 /uploads/

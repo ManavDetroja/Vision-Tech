@@ -26,5 +26,6 @@ uploads/
 docker-volumes/
 __pycache__/
 dist/
+.vt-package-*/
 docs/
 services/tests/

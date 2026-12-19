@@ -1,11 +1,11 @@
 // Assemble the public host from approved directories. Never publish the project root.
-import { writeFile, mkdir, readdir, copyFile, realpath } from 'node:fs/promises';
+import { writeFile, mkdir, readdir, copyFile, realpath, lstat, mkdtemp, rename } from 'node:fs/promises';
 import { join, resolve, dirname, basename, sep } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 const root=fileURLToPath(new URL('../',import.meta.url));
 if(!process.argv[2]) throw Error('Supply a new output directory.');
-const destination=resolve(process.argv[2]);
+const output=resolve(process.argv[2]);
 // Vercel requires a literal buildCommand. Select its package mode here, after config validation.
 const mode = process.argv[3] === '--vercel'
   ? (process.env.VISIONTECH_CORE_API === 'enabled' ? '--core' : '--static-catalogue')
@@ -14,6 +14,12 @@ if (process.argv.length > 4 || (mode && !['--static-catalogue', '--review-photos
   throw Error('Expected an output path and optional --core, --static-catalogue, --vercel or --review-photos.');
 }
 const review = mode === '--review-photos';
+// A reused Netlify branch workspace can contain a previous publication. Build
+// beside dist and swap only after the complete allowlisted package is ready.
+const branchBuild = process.env.NETLIFY === 'true' && process.env.CONTEXT === 'branch-deploy' &&
+  process.argv[3] === '--core' && output === resolve(root, 'dist');
+const workspace = branchBuild ? await mkdtemp(join(root, '.vt-package-')) : null;
+const destination = workspace ? join(workspace, 'next') : output;
 let catalogue;
 if (review) {
   const parent = await realpath(dirname(destination));
@@ -61,5 +67,21 @@ for(const [dir,pattern] of [['admin',/\.html$/],['css',/\.css$/],['js',/\.js$/],
 if (catalogue) {
   const { writeCatalogue } = await import('./package-catalogue.mjs');
   await writeCatalogue(destination, catalogue);
+}
+if (workspace) {
+  const prior = await lstat(output).catch(error => {
+    if (error.code !== 'ENOENT') throw error;
+    return null;
+  });
+  if (prior && !prior.isDirectory()) throw Error('Refusing to replace a file or symbolic link at dist.');
+  const previous = join(workspace, 'previous');
+  if (prior) await rename(output, previous);
+  try {
+    await rename(destination, output);
+  } catch (error) {
+    if (prior) await rename(previous, output);
+    throw error;
+  }
+  // Retain any previous directory outside the publish root for the life of this build.
 }
 console.log('Static site packaged. Route remaining /api requests to the backend on the same origin.');

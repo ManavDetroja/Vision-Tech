@@ -5,7 +5,7 @@ import { once } from 'node:events';
 import { createServer } from 'node:http';
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { mkdtemp, readFile, readdir, realpath, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, readFile, readdir, realpath, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
@@ -150,6 +150,39 @@ test('Vercel uses a literal build command and only opts into core for the exact 
     assert.equal((await readdir(join(dir, 'catalogue/images'))).length, 39);
     assert.equal(JSON.parse(await readFile(join(dir, 'catalogue/products.json'))).products.length, 19);
   }
+});
+
+test('Netlify branch builds publish only a complete fresh dist and keep the previous output on failure', async t => {
+  const cwd = await mkdtemp(join(tmpdir(), 'vt-netlify-package-'));
+  t.after(() => rm(cwd, { recursive: true, force: true }));
+  for (const path of ['package.json', 'services/package-static-site.mjs', 'services/package-catalogue.mjs',
+    'config/catalogue-release.json', 'assets/catalogue-approved', 'js/data/categories.js',
+    'js/data/products.json', 'js/data/core-site.js', 'index.html']) {
+    await cp(join(root, path), join(cwd, path), { recursive: true });
+  }
+  for (const path of ['admin', 'css', 'assets/icons', 'assets/images/logo', 'assets/images/hero', 'assets/images/services']) {
+    await mkdir(join(cwd, path), { recursive: true });
+  }
+  const run = (context = 'branch-deploy') => execFileSync(process.execPath,
+    ['services/package-static-site.mjs', 'dist', '--core'], { cwd, stdio: 'pipe',
+      env: { NETLIFY: 'true', CONTEXT: context, SYSTEMROOT: process.env.SYSTEMROOT } });
+  const dist = join(cwd, 'dist');
+  run();
+  await writeFile(join(dist, 'withdrawn.png'), 'previous');
+  assert.throws(() => run('dev'), /EEXIST/);
+  run();
+  assert.ok(!(await readdir(dist)).includes('withdrawn.png'));
+  assert.equal((await readdir(join(dist, 'catalogue/images'))).length, 39);
+  const before = await readFile(join(dist, 'index.html'));
+  await writeFile(join(cwd, 'index.html'), 'incomplete');
+  await rename(join(cwd, 'css'), join(cwd, 'missing-css'));
+  assert.throws(() => run(), /ENOENT/);
+  assert.deepEqual(await readFile(join(dist, 'index.html')), before);
+  await rename(join(cwd, 'missing-css'), join(cwd, 'css'));
+  await rename(dist, join(cwd, 'saved'));
+  await writeFile(dist, 'protected');
+  assert.throws(() => run(), /Refusing to replace/);
+  assert.equal(await readFile(dist, 'utf8'), 'protected');
 });
 
 test('the public build excludes the archive and raw JSON, even when present locally', async t => {
