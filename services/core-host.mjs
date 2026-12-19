@@ -13,11 +13,11 @@ const routes = {
 };
 const reject = (status, error) => Response.json({error}, {status,headers:{'Cache-Control':'no-store'}});
 
-export async function coreRequest(request, ip, openStore) {
+export async function coreRequest(request, ip, openStore, database = 'https://fszrsispjxunckknphaw.supabase.co') {
   const url = new URL(request.url);
   if (!Object.hasOwn(routes, request.method) || !routes[request.method].test(url.pathname)) return reject(404,'Not found.');
   if (url.protocol !== 'https:' || url.origin !== config.appOrigin ||
-      config.supabaseUrl !== 'https://fszrsispjxunckknphaw.supabase.co' || missingConfig().length ||
+      !database || config.supabaseUrl !== database || missingConfig().length ||
       !isIP(ip) || config.emailProvider !== 'disabled' || process.env.NOTIFICATION_WORKER_ENABLED === 'true') {
     return reject(503,'Site API configuration is incomplete.');
   }
