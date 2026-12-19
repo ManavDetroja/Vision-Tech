@@ -65,9 +65,7 @@ export function deploymentRoutes(env) {
 }
 
 export const config = {
-  buildCommand: process.env.VISIONTECH_CORE_API === 'enabled'
-    ? 'node services/package-static-site.mjs dist --core'
-    : 'node services/package-static-site.mjs dist --static-catalogue',
+  buildCommand: 'node services/package-static-site.mjs dist --vercel',
   outputDirectory: 'dist',
   routes: deploymentRoutes(process.env)
 };

@@ -117,10 +117,11 @@ test('simulated independent decisions release only the exact approved derivative
 
 // Use the actual packaging command and static file handler. The tests never
 // start an application API or read local credentials.
-async function build(t, mode) {
+async function build(t, mode, coreFlag) {
   const dir = join(tmpdir(), 'vt-catalogue-test-' + randomUUID());
   const env = Object.fromEntries(Object.entries(process.env).filter(([key]) =>
     /^(path|systemroot|windir|temp|tmp|home|userprofile)$/i.test(key)));
+  if (coreFlag !== undefined) env.VISIONTECH_CORE_API = coreFlag;
   execFileSync(process.execPath, ['services/package-static-site.mjs', dir, mode],
     { cwd: root, env, stdio: 'pipe' });
   t.after(() => rm(dir, { recursive: true }));
@@ -138,8 +139,20 @@ test('owner release covers the pinned 39 derivatives only', async () => {
   await assert.rejects(prepareCatalogue(source,bad,read),/approval/);
 });
 
+test('Vercel uses a literal build command and only opts into core for the exact flag', async t => {
+  const definition = await readFile(join(root, 'vercel.mjs'), 'utf8');
+  assert.match(definition, /^\s*buildCommand:\s*'node services\/package-static-site\.mjs dist --vercel',\s*$/m);
+  assert.equal(config.buildCommand, 'node services/package-static-site.mjs dist --vercel');
+  for (const flag of [undefined, 'true', 'enabled']) {
+    const dir = await build(t, '--vercel', flag);
+    const client = await readFile(join(dir, 'js/data/core-site.js'), 'utf8');
+    assert.ok(client.includes(`export const coreSite = ${flag === 'enabled'};`));
+    assert.equal((await readdir(join(dir, 'catalogue/images'))).length, 39);
+    assert.equal(JSON.parse(await readFile(join(dir, 'catalogue/products.json'))).products.length, 19);
+  }
+});
+
 test('the public build excludes the archive and raw JSON, even when present locally', async t => {
-  assert.match(config.buildCommand, / --static-catalogue$/);
   const dir = await build(t, '--static-catalogue');
   const names = (await readdir(dir, { recursive: true })).map(f => f.replaceAll('\\', '/'));
   assert.ok(!names.some(f => /^(assets\/images\/products|js\/data\/products.json|config\/|\.env|supabase\/)/.test(f)));

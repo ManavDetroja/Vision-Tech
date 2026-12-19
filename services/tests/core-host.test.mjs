@@ -41,7 +41,7 @@ before(async()=>{
     Object.assign(process.env, routingEnv, {SUPABASE_PUBLISHABLE_KEY:config.publishableKey,
       SUPABASE_SECRET_KEY:config.secretKey, RATE_LIMIT_HASH_SECRET:config.rateSecret, EMAIL_PROVIDER:'disabled'});
     const {config:build}=await import('../../vercel.mjs');
-    assert.match(build.buildCommand,/--core$/);
+    assert.equal(build.buildCommand,'node services/package-static-site.mjs dist --vercel');
     routes=build.routes;
   }
   globalThis.fetch=async(input,options={})=>{

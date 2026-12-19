@@ -6,9 +6,12 @@ import { fileURLToPath } from 'node:url';
 const root=fileURLToPath(new URL('../',import.meta.url));
 if(!process.argv[2]) throw Error('Supply a new output directory.');
 const destination=resolve(process.argv[2]);
-const mode = process.argv[3];
+// Vercel requires a literal buildCommand. Select its package mode here, after config validation.
+const mode = process.argv[3] === '--vercel'
+  ? (process.env.VISIONTECH_CORE_API === 'enabled' ? '--core' : '--static-catalogue')
+  : process.argv[3];
 if (process.argv.length > 4 || (mode && !['--static-catalogue', '--review-photos', '--core'].includes(mode))) {
-  throw Error('Expected an output path and optional --core, --static-catalogue or --review-photos.');
+  throw Error('Expected an output path and optional --core, --static-catalogue, --vercel or --review-photos.');
 }
 const review = mode === '--review-photos';
 let catalogue;
