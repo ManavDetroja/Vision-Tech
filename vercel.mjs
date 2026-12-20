@@ -44,7 +44,7 @@ export function deploymentRoutes(env) {
     }
     return [
       noCache,
-      { src: '^/api/((?:auth|admin)(?:/[a-z0-9-]+)*|enquiries(?:/code)?|public/(?:contact-settings|services))$',
+      { src: '^/api/((?:auth|admin)(?:/[a-z0-9-]+)*|health|enquiries(?:/code)?|public/(?:contact-settings|services))$',
         has: [{ type: 'host', value: new URL(env.APP_ORIGIN).host }], dest: '/api/core?__vt=$1' },
       { src: '^/api/(?:auth|admin|enquiries|health)(?:/.*)?$', dest: '/api/staging-unavailable' }
     ];

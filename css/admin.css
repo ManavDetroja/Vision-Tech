@@ -380,3 +380,26 @@ body[data-admin-page="staff"] button:disabled { opacity: .5; cursor: not-allowed
 .catalogue-editor label:has([type=checkbox]) { display:flex; align-items:center; gap:8px; }
 .catalogue-editor [data-photos] img { object-fit:contain; vertical-align:middle; }
 .catalogue-editor [role=alert] { color:#9c2431; }
+
+/* Keep long records and touch controls usable at narrow widths. */
+.admin-content, .admin-sidebar, .dash-panel { min-width: 0; }
+.admin-sidebar a[aria-current="page"] { box-shadow: inset 3px 0 var(--color-primary); }
+.admin-sidebar a, .admin-table button, .admin-table select { min-height: 44px; }
+.admin-table td, .admin-table th { overflow-wrap: anywhere; }
+.admin-table td a { text-underline-offset: .2em; text-decoration: underline; }
+.admin-table tbody tr:focus-within { background: var(--color-light-blue); }
+.admin-table-wrap { overscroll-behavior-inline: contain; }
+.dash-metrics > * { border-top: 3px solid var(--color-primary); font-variant-numeric: tabular-nums; }
+#admin-app :is(a, button, input, textarea, select, [tabindex]):focus-visible {
+  outline: 3px solid var(--color-primary);
+  outline-offset: 2px;
+}
+@media (max-width: 900px) {
+  .admin-sidebar a[aria-current="page"] { box-shadow: inset 0 -3px var(--color-primary); }
+  .admin-sidebar a { flex: none; }
+}
+@media (max-width: 600px) {
+  .dash-metrics { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 10px; }
+  .dash-metrics > * { padding: 12px; overflow-wrap: anywhere; }
+  .admin-content :is(input,textarea,select) { font-size: 1rem; }
+}

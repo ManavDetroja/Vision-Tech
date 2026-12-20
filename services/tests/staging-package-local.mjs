@@ -64,7 +64,10 @@ try {
     if(path.startsWith('/api/')) {
       assert.match(res.headers.get('Content-Type'),/application\/json/);
       const body=await res.json();
-      if(path==='/api/health') assert.equal(body.databaseReachable,true);
+      if(path==='/api/health') {
+        assert.equal(body.databaseReachable,true);
+        assert.equal(body.enquiriesEnabled,false);
+      }
       if(path==='/api/public/products') assert.equal(body.products.length,19);
     }
     console.log('PASS',path,expected);
@@ -88,11 +91,12 @@ try {
       await page.locator('#contact-type').selectOption('general');
       await page.locator('#contact-message').fill('Synthetic enquiry for the local Preview cookie check.');
       await page.locator('#contact-consent').check();
-      const saveResponse = page.waitForResponse(origin+'/api/enquiries',{timeout:5000});
+      let submissions = 0;
+      page.on('request',r=>{ if (r.url()===origin+'/api/enquiries') submissions++; });
       await page.locator('#contact-submit').click();
-      assert.equal((await saveResponse).status(),503);
-      await page.getByText('Staging email delivery is paused.').waitFor({timeout:5000});
-      console.log('PASS protected public reads and paused enquiry request with a synthetic Preview cookie');
+      await page.getByText(/This check did not send an enquiry/).waitFor({timeout:5000});
+      assert.equal(submissions,0);
+      console.log('PASS protected public reads and validation without posting to a paused API');
       await page.goto(origin+'/admin/index.html');
       await page.locator('#admin-email').fill(process.env.VT_FIXTURE_EMAIL);
       await page.locator('#admin-password').fill(process.env.VT_FIXTURE_PASSWORD);

@@ -1,3 +1,4 @@
+import { coreSite } from '../data/core-site.js';
 import { categories } from '../data/categories.js';
 import { ADMIN_API_BASE_URL } from '../data/admin-config.js';
 import { productImageMarkup, bindProductImageFallbacks } from '../components/product-image.js';
@@ -24,11 +25,11 @@ function lines(value){return value.split(/\r?\n/).map(v=>v.trim()).filter(Boolea
 export async function renderProductManager({view,api,heading,esc,toast}){
   const {products,assets,reviewer,actorId}=await api('/api/admin/products');
   const importer = location.origin === 'http://127.0.0.1:5500' ? '<a class="button button-outline" href="product-import.html">Local product importer</a>' : '';
-  view.innerHTML=heading('Product catalogue','Manage catalogue records and publication status.',importer+'<button class="button button-primary" data-add>Add product</button>')+
+  view.innerHTML=heading('Product catalogue','Changes affect database records. The public catalogue and photographs change only with a reviewed static release.',importer+'<button class="button button-primary" data-add>Add product</button>')+
     '<form class="catalogue-filterbar">'+input('search','Search model or name',120)+select(esc,'category','Category',categoryPairs)+select(esc,'sub','Subcategory',[])+
     select(esc,'mp','Resolution',pairs([...new Set(products.map(p=>p.record.resolutionMp).filter(Number.isFinite))].sort((a,b)=>a-b)).map(([v])=>[v,v+' MP']))+
     select(esc,'visible','Visibility',[['yes','Published'],['no','Archived']])+select(esc,'sort','Sort by',[['name','Name'],['category','Category'],['created','Newest first']],'Model')+'</form>'+
-    '<p role="status" data-stats></p><div class="admin-table-wrap"><table><thead><tr><th>Model</th><th>Product</th><th>Category</th><th>Visibility</th><th>Actions</th></tr></thead><tbody></tbody></table></div><nav class="admin-actions" aria-label="Product pages"><button class="button button-outline" data-prev>Previous</button><button class="button button-outline" data-next>Next</button></nav>';
+    '<p role="status" data-stats></p><div class="admin-table-wrap" role="region" tabindex="0" aria-label="Product records"><table class="admin-table"><thead><tr><th>Model</th><th>Product</th><th>Category</th><th>Visibility</th><th>Actions</th></tr></thead><tbody></tbody></table></div><nav class="admin-actions" aria-label="Product pages"><button class="button button-outline" data-prev>Previous</button><button class="button button-outline" data-next>Next</button></nav>';
   const form=view.querySelector('form'), controls=form.elements;
   let page=0;
   function subChoices(){
@@ -44,7 +45,7 @@ export async function renderProductManager({view,api,heading,esc,toast}){
     rows.sort((a,b)=>controls.sort.value==='created'?b.created_at.localeCompare(a.created_at)||a.model.localeCompare(b.model):key(a).localeCompare(key(b))||a.model.localeCompare(b.model));
     const pages=Math.max(1,Math.ceil(rows.length/10)); page=Math.min(page,pages-1);
     view.querySelector('[data-stats]').textContent=rows.length+' matches · Page '+(page+1)+' of '+pages;
-    view.querySelector('tbody').innerHTML=rows.slice(page*10,page*10+10).map(p=>'<tr><th scope="row">'+esc(p.model)+'</th><td>'+esc(p.record.name||'—')+'</td><td>'+esc(categories.find(c=>c.id===p.category_id)?.name||p.category_id)+'</td><td>'+(p.is_visible?'Published':'Archived')+'</td><td><button type="button" data-preview="'+esc(p.id)+'">Preview</button> <button type="button" data-edit="'+esc(p.id)+'">Edit</button></td></tr>').join('')||'<tr><td colspan="5">No matching products.</td></tr>';
+    view.querySelector('tbody').innerHTML=rows.slice(page*10,page*10+10).map(p=>'<tr><th scope="row">'+esc(p.model)+'</th><td>'+esc(p.record.name||'—')+'</td><td>'+esc(categories.find(c=>c.id===p.category_id)?.name||p.category_id)+'</td><td>'+(p.is_visible?'Published':'Archived')+'</td><td><button type="button" data-preview="'+esc(p.id)+'">Preview</button> <button type="button" data-edit="'+esc(p.id)+'">Edit</button> <button type="button" data-visibility="'+esc(p.id)+'">'+(p.is_visible?'Delete (archive)':'Restore')+'</button></td></tr>').join('')||'<tr><td colspan="5">No matching products.</td></tr>';
     view.querySelector('[data-prev]').disabled=!page;view.querySelector('[data-next]').disabled=page+1>=pages;
   }
   const open=p=>editProduct(p,{view,api,esc,assets,reviewer,actorId,onSaved:saved=>{
@@ -52,9 +53,22 @@ export async function renderProductManager({view,api,heading,esc,toast}){
     if(index<0)products.push(saved);else products[index]=saved;
     toast('Product saved.');draw();
   }});
-  view.querySelector('tbody').onclick=e=>{
+  view.querySelector('tbody').onclick=async e=>{
     const b=e.target.closest('button');if(!b)return;
-    const row=products.find(x=>x.id===(b.dataset.edit||b.dataset.preview));
+    const row=products.find(x=>x.id===(b.dataset.edit||b.dataset.preview||b.dataset.visibility));
+    if (b.dataset.visibility) {
+      const action=row.is_visible?'archive':'restore';
+      if (!confirm((row.is_visible?'Archive ':'Restore ')+row.model+'? This keeps its photographs and enquiry history.')) return;
+      b.disabled=true;
+      try {
+        const result=await api('/api/admin/products/'+encodeURIComponent(row.id),{method:'PATCH',
+          body:JSON.stringify({action,confirm:true,expected:row.updated_at})});
+        products[products.indexOf(row)]=result.product;
+        draw();
+        toast(row.is_visible?'Product archived.':'Product restored.');
+      } catch (error) { b.disabled=false; toast(error.message,true); }
+      return;
+    }
     if(b.dataset.edit){open(row);return;}
     const r=row.record,el=dialog(view,row.model,productImageMarkup(r,{assetPrefix:'../'})+'<h3>'+esc(r.name||r.model)+'</h3><p>'+esc(r.description||'')+'</p><ul>'+(r.features||[]).map(f=>'<li>'+esc(f)+'</li>').join('')+'</ul><dl>'+Object.entries(r.specifications||{}).map(([k,v])=>'<dt>'+esc(k)+'</dt><dd>'+esc(v??'—')+'</dd>').join('')+'</dl>');
     const primary = assets.find(asset => asset.id === r.mediaIds?.[0] && asset.model === row.model);
@@ -81,6 +95,12 @@ function editProduct(row,{view,api,esc,assets,reviewer,actorId,onSaved}){
     '<fieldset><legend>Product photographs</legend><div data-photos></div><label>Upload JPEG, PNG or WebP (up to 4 MiB)<input type="file" name="photo" accept="image/jpeg,image/png,image/webp"></label><label><input type="checkbox" name="rights"> I checked the model and am submitting this file for private review.</label><button type="button" data-upload>Upload photograph</button><p data-upload-status role="status"></p></fieldset>'+
     '<label><input type="checkbox" name="featured"> Feature first in the catalogue</label><label><input type="checkbox" name="visible"> Published (clear to archive)</label>');
   const form=el.querySelector('form'), f=form.elements, error=el.querySelector('[role=alert]');
+  if (coreSite) {
+    f.photo.closest('label').hidden=true;
+    f.rights.closest('label').hidden=true;
+    el.querySelector('[data-upload]').hidden=true;
+    el.querySelector('[data-upload-status]').textContent='Manage existing model photographs here. Uploads and rights reviews require the private image workflow.';
+  }
   for(const k of ['model','name','description','brand','seoTitle','seoDescription','categoryId','resolutionMp'])f.namedItem(k).value=r[k]??'';
   f.source.value=r.pendingSource||'';
   f.model.required=true;f.model.readOnly=!!row;f.categoryId.required=true;
@@ -100,7 +120,7 @@ function editProduct(row,{view,api,esc,assets,reviewer,actorId,onSaved}){
       return '<div><img src="'+ADMIN_API_BASE_URL+'/api/admin/products/images/'+esc(a.id)+'" width="64" height="64" alt="Private model photograph"> '+(a.approved?'Approved':'Awaiting rights review')+
         (i===0?' · Primary':'')+' <button type="button" data-toggle="'+esc(a.id)+'">'+(i<0?'Attach':'Detach')+'</button>'+
         (i>0?' <button type="button" data-primary="'+esc(a.id)+'">Make primary</button>':'')+
-        (reviewer && (a.approved || a.uploaded_by!==actorId)?' <button type="button" data-review="'+esc(a.id)+'">'+(a.approved?'Withdraw rights approval':'Approve exact model and commercial rights')+'</button>':'')+'</div>';
+        (!coreSite && reviewer && (a.approved || a.uploaded_by!==actorId)?' <button type="button" data-review="'+esc(a.id)+'">'+(a.approved?'Withdraw rights approval':'Approve exact model and commercial rights')+'</button>':'')+'</div>';
     }).join('')||'No private photographs for this model.';
     box.onclick=async event=>{
       const b=event.target.closest('button');if(!b)return;

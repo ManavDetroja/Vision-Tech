@@ -29,7 +29,7 @@ export async function staffRoutes(req, res, url, actor) {
     const staff = [];
     for (let i = 0; i < Math.min(rows.length, 25); i += 5) staff.push(...await Promise.all(rows.slice(i, Math.min(i + 5, 25)).map((p) => summary(p, actor))));
     reply(res, 200, { staff, offset, hasMore: rows.length > 25, allowedRoles: permittedStaffRoles(actor.profile.role),
-      invitationsEnabled: invitationReadiness().enabled }); return true;
+      invitationsEnabled: !req.coreSite && invitationReadiness().enabled }); return true;
   }
   const detail = path.match(/^\/api\/admin\/staff\/([0-9a-f-]+)$/i);
   if (detail && req.method === 'GET') {

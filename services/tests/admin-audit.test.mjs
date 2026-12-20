@@ -38,9 +38,10 @@ globalThis.fetch = async (url, opts) => {
   if (pathname === '/rest/v1/site_settings' || pathname === '/rest/v1/service_content') return Response.json([]);
   if (pathname === '/rest/v1/rpc/admin_update_site_settings') return Response.json(null);
   if (pathname === '/rest/v1/rpc/admin_update_service') return Response.json(body.p_record);
-  if (pathname === '/rest/v1/enquiries') return Response.json([{id:target}]);
+  if (pathname === '/rest/v1/rpc/admin_dashboard_stats') return Response.json({closed:2,converted:0});
+  if (pathname === '/rest/v1/enquiries') return Response.json([{id:target,customer_message:'Sample',idempotency_key:'private',rate_hash:'private'}]);
   if (pathname === '/rest/v1/enquiry_notes' || pathname === '/rest/v1/email_outbox') return Response.json([]);
-  if (pathname === '/rest/v1/rpc/admin_update_enquiry_status') return Response.json({id:target,status:body.p_status});
+  if (pathname === '/rest/v1/rpc/admin_update_enquiry_status') return Response.json({id:target,status:body.p_status,rate_hash:'private'});
   if (pathname === '/rest/v1/admin_activity') return Response.json([]);
   if (pathname === '/rest/v1/admin_notifications') {
     if (opts.method === 'HEAD') return new Response(null, { headers: { 'Content-Range': '*/0' } });
@@ -53,7 +54,7 @@ globalThis.fetch = async (url, opts) => {
       is_visible: body.p_visible, updated_at: String(calls.length) };
     return Response.json(product);
   }
-  if (pathname === '/rest/v1/rpc/admin_add_enquiry_note') return Response.json({ note: body.p_note });
+  if (pathname === '/rest/v1/rpc/admin_add_enquiry_note') return Response.json({ note: body.p_note, author_id:userId, enquiry_id:body.p_enquiry_id });
   throw Error('Unexpected provider operation in fixture');
 };
 const server = createApiServer();
@@ -177,11 +178,14 @@ test('delivery summary is manager-only and returns aggregate counts',async()=>{
 
 test('enquiry detail and lifecycle calls use the acting user; invalid statuses and dates stop before mutation',async()=>{
   role='STAFF';const id=session();
-  assert.equal((await request('GET','enquiries/'+target,id)).data.enquiry.id,target);
+  const detail=await request('GET','enquiries/'+target,id);
+  assert.deepEqual(detail.data.enquiry,{id:target,customer_message:'Sample'});
+  assert.equal(calls.findLast(call=>call.pathname==='/rest/v1/enquiries').searchParams.get('select').includes('*'),false);
   for(const [path,body] of [['status',{status:'INVALID'}],['follow-up',{followUpDate:'2026-02-31'}]]) {
     assert.equal((await request('PATCH','enquiries/'+target+'/'+path,id,body)).status,422);
   }
-  assert.equal((await request('PATCH','enquiries/'+target+'/status',id,{status:'CONTACTED'})).data.enquiry.status,'CONTACTED');
+  const result=await request('PATCH','enquiries/'+target+'/status',id,{status:'CONTACTED'});
+  assert.deepEqual(result.data.enquiry,{id:target,status:'CONTACTED'});
   assert.equal(calls.at(-1).headers.Authorization,'Bearer fixture-user-token');
 });
 
@@ -197,4 +201,38 @@ test('service editor and SUPER_ADMIN settings use user-scoped RPCs and require e
   assert.equal((await request('PATCH','settings',id,{settings:{}})).status,422);
   assert.equal((await request('PATCH','settings',id,{settings})).status,200);
   assert.equal(calls.at(-1).headers.Authorization,'Bearer fixture-user-token');
+});
+
+test('a direct-save database without RESOLVED cannot mislabel or change a closed record',async()=>{
+  role='ADMIN';
+  const id=session();
+  const values=await request('GET','overview?view=statuses',id);
+  assert.deepEqual(values.data.statuses,['NEW','CONTACTED','IN_PROGRESS','CONVERTED','CLOSED']);
+  calls=[];
+  assert.equal((await request('PATCH','enquiries/'+target+'/status',id,{status:'RESOLVED'})).status,422);
+  assert.ok(!calls.some(call=>call.pathname.includes('admin_update_enquiry_status')));
+});
+test('combining status sorting, search and dates preserves the authenticated request and a stable tie-breaker',async()=>{
+  role='STAFF';
+  const id=session();
+  for (const [key,order] of [['status','status.asc'],['status-desc','status.desc']]) {
+    const result=await request('GET','enquiries?status=NEW&sort='+key+'&q=Sample&from=2026-01-01&to=2026-01-02',id);
+    assert.equal(result.status,200);
+    const {headers,searchParams}=calls.at(-1);
+    assert.equal(headers.Authorization,'Bearer fixture-user-token');
+    assert.equal(searchParams.get('order'),order+',created_at.desc,id.asc');
+    assert.equal(searchParams.get('status'),'eq.NEW');
+    assert.match(searchParams.get('or'),/customer_name\.ilike/);
+    assert.equal(searchParams.getAll('created_at').length,2);
+  }
+});
+test('archive rejects stale, unconfirmed or mixed requests before mutation',async()=>{
+  role='ADMIN';
+  const id=session();
+  calls=[];
+  for (const [body,code] of [[{action:'archive'},422],[{action:'archive',confirm:true,record:{}},422],
+    [{action:'restore',confirm:true,expected:'stale'},409]]) {
+    assert.equal((await request('PATCH','products/vt-test',id,body)).status,code);
+  }
+  assert.ok(!calls.some(call=>call.pathname.includes('save_catalogue_product')));
 });

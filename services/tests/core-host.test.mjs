@@ -14,7 +14,8 @@ import {config} from '../api/config.mjs';
 import {hostedSessions} from '../api/hosted-sessions.mjs';
 
 const vercel = new URL(import.meta.url).search === '?vercel';
-const origin=vercel ? 'https://vt-isolated-fixture.vercel.app' : 'https://visiontech.invalid';
+const origin=vercel ? 'https://vt-isolated-fixture.vercel.app' : 'https://visiontech-staging--vt-fixture.netlify.app';
+const branchContext={ip:'127.0.0.1',site:{name:'vt-fixture'},deploy:{context:'branch-deploy'}};
 const password=randomUUID(), token=randomUUID();
 const records=new Map();
 let storeUnavailable=false, submissionUnavailable=false, revocations=0;
@@ -29,7 +30,9 @@ const root=await mkdtemp(join(tmpdir(),'vt-core-'));
 const localToken=randomUUID();
 const local=new BlobsServer({directory:join(root,'store'),token:localToken,logger:()=>{}});
 const realFetch=globalThis.fetch;
-let row;
+let row, product;
+const notes=[];
+let sql;
 before(async()=>{
   const {address}=await local.start();
   assert.ok(['localhost','127.0.0.1'].includes(new URL(address).hostname));
@@ -71,15 +74,25 @@ before(async()=>{
       }
       return new Response(null,{status:204});
     }
+    if (path==='/rest/v1/admin_activity' && options.method==='POST' && options.headers.apikey==='fixture-private') return Response.json(null);
     if (path==='/auth/v1/logout') revocations++;
     if(path==='/auth/v1/token'){
       assert.equal(url.search,'?grant_type=password');
       if(data.email!==user.email || data.password!==password) return Response.json({}, {status:400});
       return Response.json({user,access_token:token,refresh_token:randomUUID(),expires_in:3600});
     }
+    if(path==='/rest/v1/enquiries' && url.search==='?select=id&limit=0') {
+      assert.equal(options.headers.apikey,'fixture-private');
+      return Response.json([]);
+    }
     if(path==='/rest/v1/rpc/submit_public_enquiry'){
       assert.equal(options.headers.apikey,'fixture-private');
       if (submissionUnavailable) return Response.json({}, {status:503});
+      if(sql) {
+        const receipt=await sql.submit(data);
+        row=await sql.enquiry();
+        return Response.json(receipt);
+      }
       const p=data.p_payload;
       row={id:randomUUID(),enquiry_code:'VT-CORE-001',customer_name:p.name,customer_phone:p.phone,
         customer_email:p.email,customer_message:p.message,status:'NEW',enquiry_type:'GENERAL_ENQUIRY',created_at:new Date().toISOString()};
@@ -90,13 +103,31 @@ before(async()=>{
     if(path==='/auth/v1/user') return Response.json(user);
     if(path==='/auth/v1/logout'||path==='/rest/v1/rpc/record_own_login') return Response.json(null);
     if(options.method==='HEAD') return new Response(null,{headers:{'Content-Range':'*/0'}});
-    if(path==='/rest/v1/profiles') return Response.json([profile]);
-    if(path==='/rest/v1/rpc/admin_dashboard_stats') return Response.json({enquiriesTotal:1,new:1,contacted:0,inProgress:0,
+    if(path==='/rest/v1/profiles') return Response.json(url.searchParams.has('role')?[]:[profile]);
+    if(path==='/rest/v1/products') return Response.json(product?[product]:[]);
+    if(path==='/rest/v1/product_media') return Response.json([]);
+    if(path==='/rest/v1/rpc/admin_save_catalogue_product'){
+      product=sql ? await sql.saveProduct(data) : {
+        id:data.p_id,model:product?.model||data.p_changes.model,category_id:data.p_category,
+        record:{...product?.record,...data.p_changes,categoryId:data.p_category},is_visible:data.p_visible,
+        updated_at:new Date().toISOString()
+      };
+      return Response.json(product);
+    }
+    if(path==='/rest/v1/rpc/admin_add_enquiry_note'){
+      assert.equal(data.p_enquiry_id,row.id);
+      const note=sql ? await sql.addNote(data) : {id:randomUUID(),enquiry_id:row.id,author_id:user.id,note:data.p_note,created_at:new Date().toISOString()};
+      notes.unshift(note);
+      return Response.json(note);
+    }
+    if(path==='/rest/v1/enquiry_notes') return Response.json(sql?await sql.notes():notes);
+    if(path==='/rest/v1/rpc/admin_dashboard_stats') return Response.json(sql?await sql.stats():{enquiriesTotal:1,new:1,contacted:0,inProgress:0,resolved:0,
       converted:0,closed:0,followUpDue:0,products:0,monthly:[]});
-    if(path==='/rest/v1/enquiries') return Response.json(row && !url.searchParams.has('follow_up_at')?[row]:[]);
+    if(path==='/rest/v1/enquiries') return Response.json(row && !url.searchParams.has('follow_up_at')?[sql?await sql.enquiry():row]:[]);
     if(path==='/rest/v1/rpc/admin_update_enquiry_status'){
       assert.equal(data.p_enquiry_id,row.id);
-      row.status=data.p_status;
+      if(sql) row=await sql.status(data);
+      else row.status=data.p_status;
       return Response.json(row);
     }
     assert.ok(['/rest/v1/admin_activity','/rest/v1/enquiry_notes','/rest/v1/email_outbox','/rest/v1/admin_notifications'].includes(path));
@@ -109,7 +140,7 @@ after(async()=>{
   await rm(root,{recursive:true});
 });
 async function dispatch(req) {
-  if (!vercel) return visiontech(req,{ip:'127.0.0.1'});
+  if (!vercel) return visiontech(req,branchContext);
   const url=new URL(req.url);
   const rule=routes.find(r=>r.dest && new RegExp(r.src).test(url.pathname) && r.has?.[0].value===url.host);
   assert.ok(rule,'No native route for '+url.pathname);
@@ -126,16 +157,49 @@ const request=(path,body,cookie='',source=origin)=>dispatch(new Request(origin+'
   method:body?'POST':'GET',headers:{origin:source,cookie,'content-type':'application/json'},
   body:body?JSON.stringify(body):undefined}));
 const credentials={email:user.email,password};
-test('host rejects misconfiguration, cross-origin access, invalid credentials and non-admin roles',async()=>{
+test('health is a non-cached same-origin GET with a minimal response and explicit server configuration',async()=>{
+  const res=await request('health');
+  assert.equal(res.status,200);
+  assert.match(res.headers.get('cache-control'),/no-store/);
+  assert.deepEqual(await res.json(),{ready:true});
+  assert.equal((await request('health',{})).status,404);
+  assert.equal((await request('health',null,'','https://other.invalid')).status,403);
+  const saved={...config};
+  try {
+    for (const wrong of [{secretKey:''},{publishableKey:config.secretKey},{rateSecret:' '.repeat(33)},
+      {supabaseUrl:'https://other.invalid'}]) {
+      Object.assign(config,saved,wrong);
+      assert.equal((await request('health')).status,503);
+      assert.equal((await request('enquiries',{})).status,503);
+    }
+  } finally { Object.assign(config,saved); }
+});
+if (!vercel) test('Netlify rejects production, PRs, missing context and the wrong site on an otherwise valid host',async()=>{
+  for (const override of [{deploy:{context:'production'}},{deploy:{context:'deploy-preview'}},
+    {deploy:undefined},{site:undefined},{site:{name:'other'}}]) {
+    const req=new Request(origin+'/api/enquiries',{method:'POST',headers:{origin}});
+    assert.equal((await visiontech(req,{...branchContext,...override})).status,503);
+  }
+});
+if (!vercel) test('Netlify rejects even a matching APP_ORIGIN on the non-branch alias',async()=>{
+  config.appOrigin='https://vt-fixture.netlify.app';
+  try {
+    for (const path of ['health','enquiries','auth/session']) {
+      const req=new Request(config.appOrigin+'/api/'+path,{method:path==='enquiries'?'POST':'GET',headers:{origin:config.appOrigin}});
+      assert.equal((await dispatch(req)).status,503);
+    }
+  } finally { config.appOrigin=origin; }
+});
+test('host rejects misconfiguration, cross-origin access, invalid credentials and unknown roles',async()=>{
   assert.equal((await request('admin/enquiries')).status,401);
   assert.equal((await request('admin/overview')).status,401);
   assert.equal((await request('auth/login',credentials,'','https://other.invalid')).status,403);
   assert.equal((await request('auth/login',{...credentials,password:'wrong'})).status,401);
   assert.equal((await request('enquiries/code',{})).status,404);
-  assert.equal((await request('admin/enquiries/'+randomUUID()+'/notes',{})).status,404);
+  assert.equal((await request('admin/enquiries/'+randomUUID()+'/notes',{})).status,401);
   assert.equal((await request('admin/email-outbox/'+randomUUID()+'/retry',{})).status,404);
   assert.equal((await request('auth/signup',credentials)).status,404);
-  profile.role='STAFF';
+  profile.role='CUSTOMER';
   try { assert.equal((await request('auth/login',credentials)).status,403); }
   finally {profile.role='ADMIN';}
   const current=config.supabaseUrl;
@@ -168,7 +232,7 @@ if (vercel) test('store failure revokes the new Auth grant and never issues a co
   } finally { storeUnavailable=false; }
 });
 test((vercel?'Vercel and simulated REST':'Netlify and loopback Blobs')+' persist across calls, revoke on disable and reject logout replay',async()=>{
-  for(const role of ['SUPER_ADMIN','ADMIN']){
+  for(const role of ['STAFF','SUPER_ADMIN','ADMIN']){
     profile.role=role;
     const login=await request('auth/login',credentials);
     assert.equal(login.status,200);
@@ -179,7 +243,13 @@ test((vercel?'Vercel and simulated REST':'Netlify and loopback Blobs')+' persist
     assert.equal((await request('auth/session',null,cookie)).status,200);
     assert.equal((await request('auth/logout',{},cookie,'https://other.invalid')).status,403);
     assert.equal((await request('auth/session',null,cookie)).status,200);
-    if(role==='ADMIN'){
+    if(role==='STAFF'){
+      for(const route of ['admin/staff','admin/products','admin/assignees']) assert.equal((await request(route,null,cookie)).status,403);
+      for(const route of ['admin/staff/update','admin/products']) assert.equal((await request(route,{},cookie)).status,403);
+      profile.role='ADMIN';
+      try {assert.equal((await request('admin/staff',null,cookie)).status,401);}
+      finally {profile.role='STAFF';}
+    } else if(role==='ADMIN'){
       profile.account_state='DISABLED';
       try {assert.equal((await request('auth/session',null,cookie)).status,403);}
       finally {profile.account_state='ACTIVE';}
@@ -208,6 +278,10 @@ if (!vercel) test('encrypted, origin-bound sessions expire without a renewal rac
 test((vercel?'Vercel':'Netlify')+' packaged HTTPS form, cookie login, dashboard, list, detail, status, refresh and logout in Chromium',{
   skip:!process.env.VT_PLAYWRIGHT_MODULE,timeout:60000
 },async t=>{
+  if(process.env.VT_ADMIN_DB_DRILL==='1' && !vercel) {
+    const {postgresFixture}=await import('./admin-workflow-postgres-local.mjs');
+    sql=await postgresFixture(user);
+  }
   const site=join(root,'site');
   execFileSync(process.execPath,['services/package-static-site.mjs',site,'--core']);
   const {chromium}=createRequire(import.meta.url)(process.env.VT_PLAYWRIGHT_MODULE);
@@ -215,6 +289,7 @@ test((vercel?'Vercel':'Netlify')+' packaged HTTPS form, cookie login, dashboard,
   t.after(()=>browser.close());
   const page=await browser.newPage({viewport:{width:390,height:844}});
   const failures=[];
+  const fits=async()=>assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'Unexpected horizontal page overflow at '+page.viewportSize().width);
   page.setDefaultTimeout(6000);
   page.on('pageerror',e=>failures.push(e.name));
   page.on('dialog',dialog=>dialog.accept());
@@ -229,6 +304,8 @@ test((vercel?'Vercel':'Netlify')+' packaged HTTPS form, cookie login, dashboard,
     return route.fulfill({path:join(site,url.pathname)}).catch(()=>route.abort());
   });
   await page.goto(origin+'/contact.html');
+  await page.getByRole('button',{name:'Send enquiry'}).waitFor();
+  await fits();
   await page.fill('#contact-name','Synthetic Customer');
   await page.fill('#contact-phone','2025550154');
   await page.selectOption('#contact-type','general');
@@ -236,7 +313,7 @@ test((vercel?'Vercel':'Netlify')+' packaged HTTPS form, cookie login, dashboard,
   await page.check('#contact-consent');
   await page.click('#contact-submit');
   await page.waitForSelector('#contact-form-status.is-success');
-  assert.equal(row.customer_email,'');
+  assert.equal(row.customer_email||'','');
   await page.setViewportSize({width:1366,height:900});
   await page.goto(origin+'/admin/index.html');
   await page.fill('#admin-email',user.email);
@@ -245,18 +322,61 @@ test((vercel?'Vercel':'Netlify')+' packaged HTTPS form, cookie login, dashboard,
   await page.getByRole('heading',{name:'Dashboard overview'}).waitFor();
   await page.reload();
   await page.getByRole('heading',{name:'Dashboard overview'}).waitFor();
-  assert.equal(await page.locator('a[href="products.html"], a[href="staff.html"]').count(),0);
+  assert.equal(await page.locator('.admin-sidebar a[href="products.html"], .admin-sidebar a[href="staff.html"]').count(),2);
+  await fits();
   await page.setViewportSize({width:390,height:844});
+  await fits();
   await page.goto(origin+'/admin/enquiries.html');
+  await page.waitForSelector('#enquiry-results table');
+  await fits();
   await page.getByText(row.enquiry_code,{exact:true}).first().click();
   await page.getByText(row.customer_message,{exact:true}).waitFor();
-  assert.equal(await page.locator('[data-field=assign], #email-retry, #delete-enquiry, #note-form').count(),0);
+  assert.equal(await page.locator('#email-retry, #delete-enquiry').count(),0);
+  await page.waitForSelector('[data-field=assign]');
+  await fits();
+  await page.fill('#note-text','Internal QA follow-up');
+  await page.click('#note-form button');
+  await page.getByText('Internal QA follow-up',{exact:true}).waitFor();
   await page.selectOption('[data-field=status]','CONTACTED');
   await page.waitForSelector('[data-original=CONTACTED]');
   await page.reload();
   await page.waitForSelector('[data-original=CONTACTED]');
+  await page.getByText('Internal QA follow-up',{exact:true}).waitFor();
+  for(const state of ['IN_PROGRESS','RESOLVED','CLOSED']){
+    await page.selectOption('[data-field=status]',state);
+    await page.waitForSelector('[data-original='+state+']');
+    await page.reload();
+    await page.waitForSelector('[data-original='+state+']');
+  }
+  await page.setViewportSize({width:820,height:1024});
+  await page.goto(origin+'/admin/products.html');
+  await page.click('[data-add]');
+  await page.fill('dialog [name=model]','VT-QA-001');
+  await page.fill('dialog [name=name]','Isolated test camera');
+  await page.fill('dialog [name=brand]','Fixture');
+  await page.selectOption('dialog [name=categoryId]','ip-cameras');
+  await page.check('dialog [name=visible]');
+  await page.click('dialog [type=submit]');
+  await page.getByText('Isolated test camera',{exact:true}).waitFor();
+  await fits();
+  await page.click('[data-edit]');
+  await page.fill('dialog [name=name]','Edited test camera');
+  await page.click('dialog [type=submit]');
+  await page.getByText('Edited test camera',{exact:true}).waitFor();
+  await page.click('[data-visibility]');
+  await page.getByRole('button',{name:'Restore',exact:true}).waitFor();
+  assert.equal(product.is_visible,false);
+  await page.click('[data-visibility]');
+  await page.getByRole('button',{name:'Delete (archive)',exact:true}).waitFor();
+  assert.equal(product.is_visible,true);
+  if(sql) await sql.verify();
+  await page.goto(origin+'/admin/staff.html');
+  await page.waitForSelector('#staff-directory table');
+  assert.equal(await page.locator('#invite-form').isVisible(),false);
+  await fits();
   await page.click('[data-action=logout]');
   await page.waitForSelector('#admin-email');
   assert.equal((await page.context().cookies()).filter(c=>c.name==='vt_admin_session').length,0);
+  assert.equal((await request('admin/enquiries/'+row.id)).status,401);
   assert.deepEqual(failures,[]);
 });

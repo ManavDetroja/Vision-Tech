@@ -54,6 +54,11 @@ export async function actorFor(req, res, allowed = roles, renewIdle = true) {
     if (!profile || profile.account_state !== 'ACTIVE' || !(req.loginRoles || roles).includes(profile.role)) {
       await store.delete(id); reply(res, 403, { code: 'ACCOUNT_DISABLED', error: 'This account is disabled or not authorized.' }, { 'Set-Cookie': sessionCookie() }); return null;
     }
+    // A staff cookie must never acquire a promotion. Require password reauthentication
+    // on role changes and expire any legacy hosted record lacking the login role.
+    if ((req.adminSessions || session.loginRole) && session.loginRole !== profile.role) {
+      throw new HttpError(401, 'UNAUTHORIZED', 'Sign in again to continue.');
+    }
     if (!allowed.includes(profile.role)) { reply(res, 403, { error: 'You do not have permission to perform this action.' }); return null; }
     return { session, user, profile };
   } catch (error) {

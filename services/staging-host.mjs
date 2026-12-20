@@ -37,7 +37,8 @@ async function stageRoute(req, res) {
       return true;
     }
   }
-  // Keep both halves of admission closed until the OTP RPCs and sender are commissioned.
+  // This legacy proxy has a separate admission gate. Never advertise a paused form as ready.
+  req.enquiriesPaused = !mailEnabled;
   if (!mailEnabled && req.method === 'POST' &&
       (['/api/enquiries', '/api/enquiries/code', '/api/auth/password-reset', '/api/admin/staff/invite'].includes(path) ||
        /^\/api\/admin\/email-outbox\/[^/]+\/retry$/i.test(path))) {

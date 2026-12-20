@@ -6,8 +6,8 @@ import {
   BUSINESS_HOURS,
   BUSINESS_PHONE,
   ENQUIRY_API_URL,
+  enquiryEndpoint,
   GOOGLE_MAPS_URL,
-  PUBLIC_API_BASE_URL,
   SHOW_ADDRESS,
   SHOW_BUSINESS_HOURS,
   SHOW_EMAIL,
@@ -138,14 +138,15 @@ function populateProductSuggestions(root) {
 function fieldError(name, field) {
   const value = field.type === 'checkbox' ? field.checked : field.value.trim();
   if (field.required && !value) return field.type === 'checkbox' ? 'Please provide your consent to continue.' : 'This field is required.';
+  if (typeof value === 'string' && /[<>\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(value)) return 'Use plain text without markup or control characters.';
   if (name === 'name' && value && value.length < 2) return 'Enter at least 2 characters.';
-  if (name === 'email' && value && (field.validity.typeMismatch || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value))) return 'Enter a valid email address.';
+  if (name === 'email' && value && (field.validity.typeMismatch || !/^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/.test(value))) return 'Enter a valid email address.';
   if (name === 'enquiryType' && value && !enquiryTypes.has(value)) return 'Choose a valid enquiry type.';
   if (name === 'phone' && value) {
-    const normalized = value.replace(/[\s().-]/g, '');
+    const normalized = value.replace(/[ ().-]/g, '');
     const digits = normalized.replace(/\D/g, '');
     const parenthesesBalanced = (value.match(/\(/g) || []).length === (value.match(/\)/g) || []).length;
-    if (!/^\+?\d+$/.test(normalized) || digits.length < 7 || digits.length > 15 || !parenthesesBalanced) return 'Enter a valid phone number with 7 to 15 digits. Include a country code when needed.';
+    if (value.length > 20 || !/^\+?\d+$/.test(normalized) || digits.length < 7 || digits.length > 15 || !parenthesesBalanced) return 'Enter a valid phone number with 7 to 15 digits. Include a country code when needed.';
   }
   if (name === 'serviceRequirement' && value.length > 180) return 'Keep the service requirement under 180 characters.';
   if (name === 'message' && value.length < 20) return 'Please provide at least 20 characters so we can understand your enquiry.';
@@ -186,6 +187,10 @@ function getFormPayload(form) {
   };
 }
 
+function isJson(response) {
+  return !response.redirected && /^application\/json(?:\s*;|$)/i.test(response.headers.get('content-type') || '');
+}
+
 function bindForm(root, { apiUrl, fetcher }) {
   const form = root.querySelector('#contact-enquiry-form');
   if (!form) return;
@@ -195,14 +200,52 @@ function bindForm(root, { apiUrl, fetcher }) {
   const submitButton = root.querySelector('#contact-submit');
   let retryFingerprint = '';
   let retryKey = '';
-  const endpointConfigured = Boolean(apiUrl.trim());
-  if (availability) {
-    availability.textContent = endpointConfigured
+  const retry = root.querySelector('#contact-retry');
+  const endpoint = enquiryEndpoint(apiUrl);
+  let ready = false;
+
+  function showAvailability(available) {
+    ready = available;
+    availability.textContent = ready
       ? 'Include your phone number so we can respond.'
-      : 'Form validation is available, but live enquiry submission is not configured. No enquiry will be sent or saved.';
-    availability.classList.toggle('is-configured', endpointConfigured);
+      : 'Online enquiries are unavailable on this site right now. You can still check your details without sending them.';
+    availability.classList.toggle('is-configured', ready);
+    submitButton.textContent = ready ? 'Send enquiry' : 'Check enquiry details';
+    submitButton.disabled = false;
+    retry.hidden = ready || !endpoint;
   }
-  if (submitButton) submitButton.textContent = endpointConfigured ? 'Send enquiry' : 'Check enquiry details';
+
+  async function checkAvailability() {
+    if (!endpoint) return showAvailability(false);
+    retry.hidden = true;
+    submitButton.disabled = true;
+    availability.textContent = 'Checking whether we can accept enquiries…';
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 10000);
+    try {
+      const response = await fetcher(new URL('/api/health', endpoint).href, {
+        headers: { Accept: 'application/json' }, credentials: 'same-origin', cache: 'no-store',
+        redirect: 'error', referrerPolicy: 'no-referrer', signal: controller.signal
+      });
+      const health = response.status === 200 && isJson(response) ? await response.json() : null;
+      showAvailability(health?.ready === true && health.enquiriesEnabled !== false);
+    } catch {
+      showAvailability(false);
+    } finally {
+      clearTimeout(timeout);
+    }
+  }
+  retry.addEventListener('click', async () => {
+    if (retry.hidden || submitButton.disabled) return;
+    await checkAvailability();
+    if (ready) {
+      status.textContent = 'Connection restored. Review your details before sending.';
+      status.className = 'contact-form-status';
+      submitButton.focus();
+    } else {
+      retry.focus();
+    }
+  });
 
   fields.forEach(([name, selector]) => {
     const field = root.querySelector(selector);
@@ -229,8 +272,8 @@ function bindForm(root, { apiUrl, fetcher }) {
       return;
     }
 
-    if (!endpointConfigured) {
-      status.textContent = 'Your details passed validation, but this website has no enquiry backend configured. Nothing was transmitted or saved. Your entries remain in the form.';
+    if (!ready) {
+      status.textContent = 'Your details passed validation. This check did not send an enquiry.';
       status.classList.add('is-warning');
       status.focus();
       return;
@@ -260,7 +303,7 @@ function bindForm(root, { apiUrl, fetcher }) {
 
     let response;
     try {
-      response = await fetcher(apiUrl, {
+      response = await fetcher(endpoint.href, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'Idempotency-Key': retryKey },
         body: JSON.stringify(payload),
@@ -269,14 +312,21 @@ function bindForm(root, { apiUrl, fetcher }) {
         referrerPolicy: 'strict-origin-when-cross-origin',
         signal: controller.signal
       });
-      let result = {};
-      try { result = await response.json(); } catch { /* The configured API must return JSON acceptance. */ }
       if (!response.ok) {
-        status.textContent = typeof result.error === 'string' ? result.error : 'The service could not process your request. Please retry.';
+        if (response.status === 429) {
+          status.textContent = 'Too many requests. Please wait before trying again.';
+        } else if ([400, 422].includes(response.status)) {
+          status.textContent = 'Please check the details you entered and try again.';
+        } else {
+          throw new Error('Submission unavailable.');
+        }
         status.className = 'contact-form-status is-error';
         return;
       }
-      if (![200, 201].includes(response.status) || result.accepted !== true || typeof result.enquiryId !== 'string' || !result.enquiryId || !Number.isFinite(Date.parse(result.savedAt))) {
+      const result = isJson(response) ? await response.json() : null;
+      if (![200, 201].includes(response.status) || result?.accepted !== true ||
+          typeof result.enquiryId !== 'string' || !result.enquiryId.trim() ||
+          typeof result.savedAt !== 'string' || !Number.isFinite(Date.parse(result.savedAt))) {
         throw new Error('The configured service did not accept this enquiry.');
       }
 
@@ -287,20 +337,18 @@ function bindForm(root, { apiUrl, fetcher }) {
       status.textContent = 'Your enquiry was saved. Reference ' + result.enquiryId + '.';
       status.className = 'contact-form-status is-success';
     } catch {
-      const localApiUnavailable = !response && apiUrl === 'http://127.0.0.1:4175/api/enquiries';
-      status.textContent = localApiUnavailable
-        ? 'Cannot reach the local enquiry API on port 4175. Start the VisionTech API and try again. Your entries remain in the form.'
-        : 'We could not submit your enquiry. Your entries remain in the form; please try again later.';
+      showAvailability(false);
+      status.textContent = 'We could not confirm that your enquiry was saved. Your entries are still here. Retry the connection before sending again.';
       status.className = 'contact-form-status is-error';
     } finally {
       clearTimeout(timeout);
       submitButton.disabled = false;
-      submitButton.textContent = 'Send enquiry';
+      submitButton.textContent = ready ? 'Send enquiry' : 'Check enquiry details';
       form.removeAttribute('aria-busy');
       status.focus();
     }
   });
-  submitButton.disabled = false;
+  checkAvailability();
 }
 
 export function renderContactPage(root = document, options = {}) {
@@ -313,7 +361,7 @@ export function renderContactPage(root = document, options = {}) {
   populateProductSuggestions(root);
   prefillFromUrl(root);
   bindForm(root, {
-    apiUrl: options.apiUrl ?? (ENQUIRY_API_URL || (PUBLIC_API_BASE_URL ? `${PUBLIC_API_BASE_URL.replace(/\/+$/, '')}/api/enquiries` : '')),
+    apiUrl: options.apiUrl ?? ENQUIRY_API_URL,
     fetcher: options.fetcher ?? fetch
   });
 }

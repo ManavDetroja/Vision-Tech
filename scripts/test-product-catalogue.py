@@ -70,6 +70,7 @@ def run(output):
             context.route('**/*', lambda route: route.continue_() if urlparse(route.request.url).hostname in ['127.0.0.1', 'localhost'] else route.abort())
             # Model the HTML fallback used by a static preview with no API. Never forward a form submission.
             context.route(base+'/api/public/*', lambda route: route.fulfill(status=200, content_type='text/html', body='<html></html>'))
+            context.route(base+'/api/health', lambda route: route.fulfill(status=200, json={'ready': True}))
             page = context.new_page()
             page.on('pageerror', lambda error: results['consoleErrors'].append(str(error)))
             def expected_failure(url, status):
@@ -179,7 +180,8 @@ def run(output):
             page.route(base+'/api/enquiries', unavailable_api)
             with page.expect_response(lambda r: r.url == base+'/api/enquiries'):
                 page.locator('#contact-submit').click()
-            page.get_by_text('Fixture API unavailable', exact=True).wait_for()
+            page.get_by_text('We could not confirm that your enquiry was saved.', exact=False).wait_for()
+            check('Internal API message is not forwarded', not page.get_by_text('Fixture API unavailable').count())
             check('Unavailable submission preserves enquiry form', save_requests == ['POST'] and page.locator('#contact-name').input_value() == 'Catalogue QA')
             for width,height in [(1440,1000),(768,1024),(390,844)]:
                 page.set_viewport_size({'width':width,'height':height})

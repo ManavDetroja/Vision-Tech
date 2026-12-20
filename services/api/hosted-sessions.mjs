@@ -11,13 +11,13 @@ export function hostedSessions(store, origin, now = Date.now) {
   const unavailable = () => new HttpError(503, 'UNAVAILABLE', 'Session storage is unavailable. Please try again.');
   return {
     maxAge,
-    async create({ accessToken, expiresAt, userId }) {
+    async create({ accessToken, expiresAt, userId, loginRole }) {
       const id = randomBytes(32).toString('base64url');
       const until = Math.min(now() + maxAge * 1000, expiresAt * 1000 - 30000);
       if (!Number.isFinite(until) || until <= now()) throw unavailable();
       const iv = randomBytes(12);
       const cipher = createCipheriv('aes-256-gcm', derive(id, 'token'), iv);
-      const data = cipher.update(JSON.stringify({ accessToken, expiresAt, userId, until }));
+      const data = cipher.update(JSON.stringify({ accessToken, expiresAt, userId, loginRole, until }));
       const packet = Buffer.concat([iv, data, cipher.final(), cipher.getAuthTag()]);
       // Never renew or write back on reads. A stale request cannot resurrect a logout.
       const result = await store.set(path(id), packet.toString('base64'), { onlyIfNew: true });
