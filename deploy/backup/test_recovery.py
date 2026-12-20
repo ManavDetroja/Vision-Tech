@@ -118,7 +118,10 @@ class RecoveryTest(unittest.TestCase):
         self.with_cluster(self.drill)
 
     def test_final_sql_package(self):
-        self.with_cluster(self.rehearse_package)
+        # Reuse the guarded commissioning drill. It must reject the original grants
+        # before testing a separately restricted fixture, receipt, restore and rollback.
+        from rehearse_commissioning import rehearse
+        self.with_cluster(rehearse)
 
     def with_cluster(self, drill):
         with tempfile.TemporaryDirectory(prefix="visiontech-offline-") as tmp, patch.dict(os.environ, clear=False):
@@ -135,27 +138,44 @@ class RecoveryTest(unittest.TestCase):
             with closing(socket.socket()) as sock:
                 sock.bind(("127.0.0.1",0))
                 port = str(sock.getsockname()[1])
-            env = dict(os.environ, PGHOST="127.0.0.1", PGPORT=port, PGUSER="dr_fixture", PGDATABASE="postgres",
+            # The locking migration verifies the actual function owner, including in a drill.
+            env = dict(os.environ, PGHOST="127.0.0.1", PGPORT=port, PGUSER="postgres", PGDATABASE="postgres",
                        PGSSLMODE="disable", PGCLIENTENCODING="UTF8")
             cluster = str(work / "pg")
             command("initdb", "-D", cluster, "-U", env["PGUSER"], "--auth=trust",
                     "--encoding=UTF8", "--locale=C", env=env)
             # Synthetic cluster bound to loopback, with no real credentials or data.
             (Path(cluster) / "pg_hba.conf").write_text(
-                "host all dr_fixture,visiontech_backup_reader,visiontech_backup_reference 127.0.0.1/32 trust\n",
+                "host all postgres,visiontech_backup_reader,visiontech_backup_reference 127.0.0.1/32 trust\n",
                 encoding="ascii")
             # On Windows a background server inherits captured pipe handles.
             subprocess.run(["pg_ctl", "-D", cluster, "-w", "-l", str(work / "pg.log"), "-o",
                             "-p " + port + " -c listen_addresses=127.0.0.1", "start"], env=env,
                            stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=True)
             try:
+                self.assertEqual(Path(query("SHOW data_directory", env)).resolve(), Path(cluster).resolve())
+                self.assertEqual(query("SELECT current_user,current_database(),inet_server_addr()", env),
+                                 "postgres|postgres|127.0.0.1")
                 drill(work, env)
             finally:
                 command("pg_ctl", "-D", cluster, "-w", "-m", "fast", "stop", env=env)
         self.assertFalse(work.exists())
 
-    def source_fixture(self, env):
-        migrations = capture.ROOT / "supabase/migrations"
+    def source_fixture(self, work, env):
+        # Rehearse the fresh direct-submission manifest, including the locking fix.
+        # Never install the retired OTP draft or silently include an unreviewed migration.
+        source = capture.ROOT / "supabase/migrations"
+        migrations = work / "direct-migrations"
+        migrations.mkdir()
+        files = sorted(p for p in source.glob("*.sql")
+                       if p.name != "20261210000100_enquiry_email_verification.sql")
+        self.assertEqual([p.name.split("_")[0] for p in files], [
+            "202611120001", "202611120002", "20261112170000", "20261116130000",
+            "20261116130100", "20261122000100", "20261122000150", "20261122000200",
+            "20261122000300", "20261123000100", "20261209000100",
+        ])
+        for path in files:
+            shutil.copyfile(path, migrations / path.name)
         query("CREATE ROLE anon; CREATE ROLE authenticated; CREATE ROLE service_role; CREATE DATABASE recovered;", env)
         query(PLATFORM, env)
         query("CREATE SCHEMA supabase_migrations; CREATE TABLE supabase_migrations.schema_migrations(version text PRIMARY KEY, name text, statements text[]);", env)
@@ -165,52 +185,8 @@ class RecoveryTest(unittest.TestCase):
             query(f"INSERT INTO supabase_migrations.schema_migrations VALUES ('{version}','fixture',ARRAY['local'])", env)
         return migrations, fixture(env)
 
-    def rehearse_package(self, work, env):
-        # Never accept an external target. Certify the live data directory belongs
-        # to the newly initialized fixture before replacing the psql hostname guard.
-        self.assertEqual(env["PGHOST"], "127.0.0.1")
-        self.assertEqual(query("SELECT current_user,current_database(),inet_server_addr()", env),
-                         "dr_fixture|postgres|127.0.0.1")
-        self.assertEqual(Path(query("SHOW data_directory", env)).resolve(), (work / "pg").resolve())
-        migrations, objects = self.source_fixture(env)
-        folder = capture.ROOT / "deploy/backup/sql"
-        for name in ("provision", "verify", "rollback"):
-            script = (folder / (name + ".sql")).read_text(encoding="utf8")
-            guard, body = script.split("\\endif\n", 1)
-            self.assertIn("db." + capture.REF + ".supabase.co", guard)
-            (work / (name + ".sql")).write_text("\\set ON_ERROR_STOP on\n" + body, encoding="utf8")
-        def run(name):
-            return command("psql","-Xqw","-v","ON_ERROR_STOP=1","-f",str(work / (name + ".sql")),env=env)
-        run("provision")
-        run("verify")
-        with self.assertRaises(AssertionError):
-            run("provision")
-        query("ALTER ROLE visiontech_backup_reference LOGIN; ALTER ROLE visiontech_backup_reader LOGIN", env)
-        reference_env = dict(env, PGUSER="visiontech_backup_reference")
-        reader_env = dict(env, PGUSER="visiontech_backup_reader")
-        for login in (reference_env, reader_env):
-            with self.assertRaisesRegex(AssertionError, "permission denied"):
-                query("DELETE FROM public.products WHERE false",login)
-        with self.assertRaisesRegex(AssertionError, "permission denied"):
-            query("SELECT name FROM storage.objects", reference_env)
-        import reference
-        release = "a" * 40
-        class Sink(io.StringIO):
-            def flush(inner):
-                if inner.getvalue().count("\n") == 1:
-                    ref = json.loads(inner.getvalue())
-                    capture.capture(work / "verified", reader_env, lambda key: io.BytesIO(objects[key]),
-                                    migrations, release, ref)
-        with patch.dict(os.environ,VT_APPROVED_RELEASE=release,VT_APPROVED_LEDGER_COLUMNS="version,name,statements",
-                        VT_REFERENCE_SCRATCH=str(work), VT_REFERENCE_RECEIPTS=str(work)), \
-                patch.object(capture,"pg_env",return_value=reference_env):
-            reference.serve(io.StringIO(release+"\nping\nclose\n"), Sink())
-        run("rollback")
-        self.assertEqual(query("SELECT to_regnamespace('vt_backup_private') IS NULL AND "
-            "to_regrole('visiontech_backup_reader') IS NULL AND to_regrole('visiontech_backup_reference') IS NULL", env), "t")
-
     def drill(self, work, env):
-        migrations, objects = self.source_fixture(env)
+        migrations, objects = self.source_fixture(work, env)
         bundle = work / "bundle"
         proposal = (capture.ROOT / "docs/BACKUP_READER_ROLE_REVIEW.sql").read_text(encoding="utf8").strip()
         self.assertTrue(proposal.endswith("ROLLBACK;"))
@@ -360,6 +336,11 @@ class RecoveryTest(unittest.TestCase):
         query("ALTER TABLE storage.objects RENAME COLUMN user_metadata TO missing", owner)
         with capture.session(reader) as check, self.assertRaises(capture.Stop):
             capture.inventory(check)
+        # A Vercel session table must block this 12-table backup until separately reviewed.
+        session_sql = capture.ROOT / "deploy/vercel/supabase/migrations/20261216122416_vercel_admin_sessions.sql"
+        command("psql", "-Xqw", "-v", "ON_ERROR_STOP=1", "-f", str(session_sql), env=owner)
+        with capture.session(reader) as check, self.assertRaisesRegex(capture.Stop, "relation inventory"):
+            scope.check_scope(check)
 
     def test_drive_configuration_and_quota(self):
         with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ, clear=False):

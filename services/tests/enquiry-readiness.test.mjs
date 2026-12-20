@@ -7,6 +7,24 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { enquiryEndpoint } from '../../js/data/contact-config.js';
 import unavailable from '../../api/staging-unavailable.js';
+import { readOnlyTransport } from './staging-enquiry.mjs';
+
+test('staging preflight only sends zero-row reads, even if a rejected payload reaches the write path', async () => {
+  const origin = 'https://fszrsispjxunckknphaw.supabase.co';
+  const probe = origin + '/rest/v1/enquiries?select=id&limit=0';
+  const requests = [];
+  const guarded = readOnlyTransport(request => requests.push(request.method));
+  guarded(probe, { redirect: 'error' });
+  for (const [url, method, redirect = 'error'] of [
+    [origin + '/rest/v1/rpc/submit_public_enquiry', 'POST'],
+    [origin + '/rest/v1/enquiries?select=id', 'GET'],
+    [probe, 'POST'], [probe, 'DELETE'], [probe, 'PATCH'], [probe, 'GET', 'follow'],
+    [probe.replace(origin, 'https://unapproved.invalid'), 'GET']
+  ]) {
+    assert.throws(() => guarded(url, { method, redirect }), /Unsafe preflight request blocked/);
+  }
+  assert.deepEqual(requests, ['GET']);
+});
 
 test('enquiry destination is exact, secure and independent of the public catalogue host', () => {
   const site = new URL('https://website.invalid/contact.html');

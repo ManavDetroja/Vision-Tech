@@ -16,9 +16,9 @@ def rehearse(work, env):
     check = fixture.RecoveryTest()
     check.assertEqual(env["PGHOST"], "127.0.0.1")
     check.assertEqual(fixture.query("SELECT current_user,current_database(),inet_server_addr()", env),
-                      "dr_fixture|postgres|127.0.0.1")
+                      "postgres|postgres|127.0.0.1")
     check.assertEqual(Path(fixture.query("SHOW data_directory", env)).resolve(), (work / "pg").resolve())
-    migrations, objects = check.source_fixture(env)
+    migrations, objects = check.source_fixture(work, env)
     package = capture.ROOT / "deploy/backup/sql"
     def script(path, connection=env):
         return fixture.command("psql", "-Xqw", "-v", "ON_ERROR_STOP=1", "-f", str(path), env=connection)
@@ -111,8 +111,10 @@ def rehearse(work, env):
     script(restored/"platform-attachments.sql",target)
     repository.verify_restored_database(restored,target)
     check.assertEqual(fixture.query("SELECT last_value,is_called FROM public.enquiry_number_seq",target),"321|t")
-    check.assertEqual(fixture.query("SELECT count(*) FROM supabase_migrations.schema_migrations",target),"10")
-    print("Separate receipt matched restored file. All 12 public tables and 10 ledger rows matched; sequence 321|t.")
+    versions = [path.name.split("_")[0] for path in sorted(migrations.glob("*.sql"))]
+    check.assertEqual(fixture.query("SELECT version FROM supabase_migrations.schema_migrations ORDER BY version",
+                                    target).splitlines(), versions)
+    print(f"Separate receipt matched restored file. All 12 public tables and {len(versions)} ledger rows matched; sequence 321|t.")
     print("Snapshot usable through encrypted publication and read-back; import failed after exporter close.")
     # The fresh recovery DB temporarily retains ACL dependencies on the cluster-wide roles.
     with check.assertRaisesRegex(AssertionError,"depend"):
