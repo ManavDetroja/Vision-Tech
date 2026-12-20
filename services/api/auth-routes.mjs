@@ -50,7 +50,7 @@ export async function authRoutes(req, res, path) {
       }
       await sb('/rest/v1/rpc/record_own_login', { method: 'POST', token: pair.accessToken, body: {} });
       await store.delete(sessionId(req));
-      const id = await store.create(pair);
+      const id = await store.create({ ...pair, loginRole: profile.role });
       reply(res, 200, { user: { id: user.id, email: user.email }, profile }, { 'Set-Cookie': sessionCookie(id, 'admin', store.maxAge) });
       return true;
     } catch (error) {

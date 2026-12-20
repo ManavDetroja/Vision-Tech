@@ -1,4 +1,3 @@
-import { coreSite } from '../data/core-site.js';
 const statuses = [
   ['New', 'new'], ['Contacted', 'contacted'], ['In progress', 'inProgress'],
   ['Converted', 'converted'], ['Closed', 'closed']
@@ -48,6 +47,8 @@ export function dashboardMarkup(data, profile, {heading, table, statusBadge, esc
   const { stats: s, staffOverview, recent, dueFollowUps, notifications } = data;
   const manager = ['ADMIN','SUPER_ADMIN'].includes(profile.role);
   const distribution = statuses.map(([label, key]) => [label, count(s[key])]);
+  const separateResolved = Number.isSafeInteger(s.resolved);
+  if (separateResolved) distribution.splice(3, 0, ['Resolved', count(s.resolved)]);
   const activity = (rows, none) => rows.length ? '<ul class="admin-list">' + rows.map(row =>
     '<li>' + (row.actor?.full_name ? esc(row.actor.full_name) + ' · ' : '') +
     esc(row.action.replaceAll('_', ' ').toLowerCase()) + ' · ' + esc(row.entity_type) +
@@ -56,7 +57,7 @@ export function dashboardMarkup(data, profile, {heading, table, statusBadge, esc
   const quickLabels = { enquiries: 'Manage enquiries', staff: 'Manage staff', products: 'Manage products', settings: 'Admin settings' };
   const quick = links.filter(([key]) => quickLabels[key]).map(([key,,href]) =>
     '<a class="button button-outline" href="' + href + '">' + quickLabels[key] + '</a>').join('');
-  const staff = manager && !coreSite ? card('Staff overview',
+  const staff = manager && staffOverview ? card('Staff overview',
     '<p class="admin-muted">Accounts with the Staff role</p><dl class="dash-staff">' +
     [['Total staff', staffOverview.total], ['Active', staffOverview.active], ['Disabled', staffOverview.disabled]]
       .map(([label,n]) => '<div><dt>' + label + '</dt><dd>' + fmt(n) + '</dd></div>').join('') +
@@ -64,7 +65,9 @@ export function dashboardMarkup(data, profile, {heading, table, statusBadge, esc
   const overview = [
     metric('Total enquiries', s.enquiriesTotal, 'All time'), metric('New', s.new, 'Awaiting first contact'),
     metric('Pending', s.new + s.contacted, 'New or contacted'), metric('In progress', s.inProgress, 'Work underway'),
-    metric('Resolved', s.closed, 'Closed enquiries')
+    separateResolved ? metric('Resolved', s.resolved, 'Awaiting closure') : '',
+    metric('Closed', s.closed, 'Completed enquiries'),
+    manager ? metric('Total products', s.products, 'All database records') : ''
   ].join('');
   const recentTable = recent.length ? table(['Enquiry ID','Customer','Category','Status','Follow-up','Submitted'],
     recent.map(r => '<tr><td>' + enquiryLink(r) + '</td><td>' + esc(r.customer_name) +
@@ -84,5 +87,5 @@ export function dashboardMarkup(data, profile, {heading, table, statusBadge, esc
     card('Recent administrative activity', activity(data.activity, 'No administrative activity recorded.')) +
     card('Unread notifications', notifications.length ? '<ul class="admin-list">' + notifications.map(n =>
       '<li>' + esc(n.title) + '<small>' + date(n.created_at) + '</small></li>').join('') + '</ul>' : notice('No unread notifications.')) +
-    (manager && !coreSite ? card('Products', '<a href="products.html">' + fmt(s.products) + ' catalogue products</a>') : '') + '</div>';
+    (manager ? card('Products', '<a href="products.html">' + fmt(s.products) + ' products in the database</a>') : '') + '</div>';
 }

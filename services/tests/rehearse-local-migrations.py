@@ -130,6 +130,30 @@ def rehearse(args, temp):
                 print("PASS 6 Vercel session checks on the ten-version clone (RLS, grants, service insert/read/delete, TTL)")
                 env.update(VT_LOCAL_PSQL=str(psql), VT_LOCAL_PGPORT=str(port))
                 print(run(["node", ROOT / "services/tests/enquiry-otp-postgres-local.mjs"]).stdout, end="")
+                if env.get("VT_PLAYWRIGHT_MODULE"):
+                    # Keep the historical OTP draft out of the browser verification database.
+                    browser_db = "vt_admin_workflow_test"
+                    sql("postgres", "create database vt_admin_workflow_test template vt_lock_template;")
+                    sql(browser_db, file=path)
+                    draft = ROOT / "deploy/enquiry-lifecycle/supabase/migrations/20261220075328_resolved_enquiries.sql"
+                    privileges = """
+                        select oid, proowner, prosecdef, proacl, proconfig from pg_proc
+                        where pronamespace='public'::regnamespace and proname in
+                        ('admin_dashboard_stats','admin_update_enquiry_status','enqueue_due_followups')
+                        order by oid
+                    """
+                    before = sql(browser_db, privileges).stdout
+                    sql(browser_db, "begin;\n" + draft.read_text("utf8") + "\ncommit;")
+                    require(len(before.splitlines()) == 3 and before == sql(browser_db, privileges).stdout,
+                            "Lifecycle function ownership, grants or configuration changed")
+                    print("PASS three lifecycle function identities, owners, grants and search paths preserved")
+                    env["VT_ADMIN_DB_DRILL"] = "1"
+                    try:
+                        drill = run(["node", "--test", "--test-reporter=tap", ROOT / "services/tests/core-host.test.mjs"])
+                        require("# skipped 0" in drill.stdout and "# fail 0" in drill.stdout, "Incomplete browser drill")
+                        print("PASS browser through hosted adapter and disposable PostgreSQL", flush=True)
+                    finally:
+                        env.pop("VT_ADMIN_DB_DRILL")
             sql(TEMPLATE, file=path)
             print("Applied to disposable template:", path.name, flush=True)
         sql(TEMPLATE, "create extension pgtap with schema extensions")

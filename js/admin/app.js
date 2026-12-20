@@ -13,7 +13,7 @@ const base = ADMIN_API_BASE_URL.replace(/\/+$/, '');
 const page = document.body.dataset.adminPage;
 const app = document.querySelector('#admin-app');
 // A history traversal must revalidate the cookie before displaying customer data.
-if (coreSite && page !== 'login') {
+if (page !== 'login') {
   window.addEventListener('pagehide', () => app?.replaceChildren());
   window.addEventListener('pageshow', event => { if (event.persisted) location.reload(); });
 }
@@ -88,8 +88,8 @@ function renderLogin() {
 
 const links = [['dashboard', 'Overview', 'dashboard.html'], ['enquiries', 'Enquiries', 'enquiries.html'], ['products', 'Products', 'products.html'], ['product-images', 'Product images', 'product-images.html'], ['services', 'Services', 'services.html'], ['staff', 'Staff', 'staff.html'], ['notifications', 'Notifications', 'notifications.html'], ['activity', 'Activity', 'activity.html'], ['settings', 'Settings', 'settings.html']];
 function visibleNavigation(profile) {
-  if (coreSite) return links.filter(([key]) => ['dashboard','enquiries','notifications','activity'].includes(key));
-  return links.filter(([key]) => key === 'settings' ? profile.role === 'SUPER_ADMIN' : ['staff', 'products', 'product-images', 'services'].includes(key) ? ['SUPER_ADMIN', 'ADMIN'].includes(profile.role) : true);
+  const available = coreSite ? links.filter(([key]) => !['settings', 'services'].includes(key)) : links;
+  return available.filter(([key]) => key === 'settings' ? profile.role === 'SUPER_ADMIN' : ['staff', 'products', 'product-images', 'services'].includes(key) ? ['SUPER_ADMIN', 'ADMIN'].includes(profile.role) : true);
 }
 function shell(profile) {
   const navigation = visibleNavigation(profile).map(([key, label, href]) => `<a href="${href}" ${page === key || (page === 'enquiry-details' && key === 'enquiries') ? 'aria-current="page"' : ''}>${label}</a>`).join('');
@@ -104,7 +104,7 @@ function shell(profile) {
   refreshUnread(); window.setInterval(refreshUnread, 60000);
 }
 function heading(title, subtitle, action = '') { return `<div class="admin-page-heading"><div><p class="eyebrow">VisionTech Solutions™ · Private</p><h1>${title}</h1><p>${subtitle}</p></div>${action}</div>`; }
-function table(headers, rows) { return `<div class="admin-table-wrap"><table class="admin-table"><thead><tr>${headers.map((h) => `<th>${h}</th>`).join('')}</tr></thead><tbody>${rows || `<tr><td colspan="${headers.length}">${empty('No records found.')}</td></tr>`}</tbody></table></div>`; }
+function table(headers, rows) { return `<div class="admin-table-wrap" role="region" tabindex="0" aria-label="Scrollable records"><table class="admin-table"><thead><tr>${headers.map((h) => `<th>${h}</th>`).join('')}</tr></thead><tbody>${rows || `<tr><td colspan="${headers.length}">${empty('No records found.')}</td></tr>`}</tbody></table></div>`; }
 function empty(message) { return `<div class="admin-empty"><strong>${esc(message)}</strong><span>Records will appear here after they are saved.</span></div>`; }
 function statusBadge(status) { return `<span class="admin-badge status-${esc(status).toLowerCase()}">${esc(status || 'NEW').replaceAll('_', ' ')}</span>`; }
 
@@ -118,7 +118,7 @@ async function renderGeneric() {
   const view = document.querySelector('#admin-view');
   if (page === 'product-images') {
     const { products, assets } = await api('/api/admin/products');
-    view.innerHTML = heading('Product image review', 'Private media, grouped by model. Manage attachments and rights decisions in Products.') +
+    view.innerHTML = heading('Product image review', 'Private media, grouped by model. Manage matching attachments in Products.') +
       '<a href="products.html">Manage products and photographs</a><label class="admin-search">Search model or category <input id="image-search" type="search"></label>' +
       '<div class="admin-image-grid"></div><p role="status" id="image-count"></p>';
     const search = view.querySelector('#image-search');
@@ -152,6 +152,7 @@ async function renderGeneric() {
     return;
   }
   if (page === 'staff') { await renderStaff({ view, api, profile: currentProfile, esc, date, toast }); return; }
+  if (page === 'products' && !['ADMIN','SUPER_ADMIN'].includes(currentProfile.role)) { view.innerHTML = '<p role="alert">Product management requires administrator access.</p>'; return; }
   if (page === 'products') return renderProductManager({api,view,esc,heading,toast});
   if (page === 'services') return renderServiceManager({api,view,esc,heading,toast});
   if (page === 'settings') { const data=await api('/api/admin/settings');const s=data.settings;view.innerHTML=`${heading('Site settings','Control which verified business contact details are published.')}<form id="settings-form" class="admin-card admin-settings"><p>Values remain private unless their matching publication switch is enabled. Enter only approved business details.</p><label>Business email<input type="email" name="email" maxlength="254" value="${esc(s.email||'')}"></label><label>Business phone<input name="phone" maxlength="40" value="${esc(s.phone||'')}"></label><label>Business address<textarea name="address" maxlength="500">${esc(s.address||'')}</textarea></label><label>Business hours<input name="businessHours" maxlength="300" value="${esc(s.businessHours||'')}"></label><label>Google Maps URL<input type="url" name="mapUrl" maxlength="1000" value="${esc(s.mapUrl||'')}"></label>${[['showEmail','Publish business email'],['showPhone','Publish business phone'],['showAddress','Publish business address'],['showBusinessHours','Publish business hours'],['showMap','Publish Google Maps link']].map(([key,label])=>`<label><input type="checkbox" name="${key}" ${s[key]?'checked':''}> ${label}</label>`).join('')}<button class="button button-primary">Save publication settings</button></form>`;view.querySelector('#settings-form').addEventListener('submit',async e=>{e.preventDefault();const f=e.currentTarget;const settings=Object.fromEntries([...f.querySelectorAll('[type=checkbox]')].map(x=>[x.name,x.checked]));for(const key of ['email','phone','address','businessHours','mapUrl'])settings[key]=f.elements[key].value.trim();try{await api('/api/admin/settings',{method:'PATCH',body:json({settings})});toast('Settings saved.');}catch(err){toast(err.message,true);}});return; }

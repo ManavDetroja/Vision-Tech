@@ -3,9 +3,18 @@ import { statuses, enquiryTypes } from './constants.mjs';
 import { uuid } from './staff-service.mjs';
 
 const listFields = 'id,enquiry_code,customer_name,customer_email,customer_phone,enquiry_type,status,product_model,service_requirement,created_at,assigned_to,follow_up_at,converted_at,closed_at,assignee:profiles!enquiries_assigned_to_fkey(full_name)';
+export const detailFields = listFields+',customer_message,resolved_at';
+
+// RPCs return a complete row. Do not forward request fingerprints or deduplication keys.
+const responseFields = new Set(detailFields.split(',').map(f => f.split(':')[0]));
+export function enquiryResponse(row) {
+  return Object.fromEntries(Object.entries(row).filter(([field]) => responseFields.has(field)));
+}
+
 const orders = new Map([
   ['newest', 'created_at.desc'], ['oldest', 'created_at.asc'],
-  ['customer', 'customer_name.asc'], ['number', 'enquiry_code.asc']
+  ['customer', 'customer_name.asc'], ['number', 'enquiry_code.asc'],
+  ['status', 'status.asc,created_at.desc'], ['status-desc', 'status.desc,created_at.desc']
 ]);
 function invalid(message) { throw new HttpError(422, 'VALIDATION_ERROR', message); }
 export function positivePage(value, label = 'page') {

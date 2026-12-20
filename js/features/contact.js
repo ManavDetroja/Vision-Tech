@@ -138,14 +138,15 @@ function populateProductSuggestions(root) {
 function fieldError(name, field) {
   const value = field.type === 'checkbox' ? field.checked : field.value.trim();
   if (field.required && !value) return field.type === 'checkbox' ? 'Please provide your consent to continue.' : 'This field is required.';
+  if (typeof value === 'string' && /[<>\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(value)) return 'Use plain text without markup or control characters.';
   if (name === 'name' && value && value.length < 2) return 'Enter at least 2 characters.';
-  if (name === 'email' && value && (field.validity.typeMismatch || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value))) return 'Enter a valid email address.';
+  if (name === 'email' && value && (field.validity.typeMismatch || !/^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/.test(value))) return 'Enter a valid email address.';
   if (name === 'enquiryType' && value && !enquiryTypes.has(value)) return 'Choose a valid enquiry type.';
   if (name === 'phone' && value) {
-    const normalized = value.replace(/[\s().-]/g, '');
+    const normalized = value.replace(/[ ().-]/g, '');
     const digits = normalized.replace(/\D/g, '');
     const parenthesesBalanced = (value.match(/\(/g) || []).length === (value.match(/\)/g) || []).length;
-    if (!/^\+?\d+$/.test(normalized) || digits.length < 7 || digits.length > 15 || !parenthesesBalanced) return 'Enter a valid phone number with 7 to 15 digits. Include a country code when needed.';
+    if (value.length > 20 || !/^\+?\d+$/.test(normalized) || digits.length < 7 || digits.length > 15 || !parenthesesBalanced) return 'Enter a valid phone number with 7 to 15 digits. Include a country code when needed.';
   }
   if (name === 'serviceRequirement' && value.length > 180) return 'Keep the service requirement under 180 characters.';
   if (name === 'message' && value.length < 20) return 'Please provide at least 20 characters so we can understand your enquiry.';

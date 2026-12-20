@@ -89,6 +89,24 @@ export async function productManagement(req,res,path,userRequest,actor){
   const create=!match[1] && req.method==='POST';
   if(!create && !(match[1] && req.method==='PATCH'))return false;
   const b=await readJson(req,131072);
+  if (!create && Object.hasOwn(b,'action')) {
+    if (!['archive','restore'].includes(b.action) || b.confirm !== true ||
+        Object.keys(b).some(k=>!['action','confirm','expected'].includes(k))) invalid('Confirm the catalogue action.');
+    const [current]=await userRequest('/rest/v1/products?id=eq.'+match[1]+'&select=id,model,category_id,updated_at,is_visible,record');
+    const visible=b.action==='restore';
+    if (!current || current.updated_at!==b.expected || current.is_visible===visible) {
+      throw new HttpError(409,'CONFLICT','Product changed. Reload before saving.');
+    }
+    modelCode(current.model);
+    // The RPC locks the record, verifies the version and logs this change.
+    // Omit editable text and media so an archive cannot erase either.
+    const product=await userRequest('/rest/v1/rpc/admin_save_catalogue_product',{method:'POST',body:{
+      p_id:current.id,p_changes:{subcategory:current.record.subcategory||null},
+      p_category:current.category_id,p_visible:visible,p_expected:current.updated_at
+    }});
+    if (product?.id!==current.id || product.is_visible!==visible) throw new HttpError(502,'UNCONFIRMED','Unable to confirm product visibility.');
+    reply(res,200,{product});return true;
+  }
   const r=b.record;
   if(!r||Array.isArray(r)||typeof r!=='object'||typeof b.isVisible!=='boolean')invalid('Invalid product form.');
   const model=modelCode(b.model);

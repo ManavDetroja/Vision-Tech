@@ -41,7 +41,7 @@ if (mode) {
 }
 if(['js','assets','css','admin'].some(dir=>destination.toLowerCase().startsWith(resolve(root,dir).toLowerCase())))throw Error('Choose an output directory outside the input folders.');
 await mkdir(destination); // refuse to reuse a directory containing stale assets
-const coreAdminPages = new Set(['index.html','dashboard.html','enquiries.html','enquiry-details.html','activity.html','notifications.html']);
+const coreAdminPages = new Set(['index.html','dashboard.html','enquiries.html','enquiry-details.html','activity.html','notifications.html','staff.html','products.html','product-images.html']);
 async function copy(relative) {
   if (mode === '--core' && dirname(relative) === 'admin' && !coreAdminPages.has(basename(relative))) return;
   if (catalogue && relative === join('js', 'data', 'catalogue-mode.js')) return;

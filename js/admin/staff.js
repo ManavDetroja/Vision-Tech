@@ -1,3 +1,4 @@
+import { coreSite } from '../data/core-site.js';
 export async function renderStaff({ view, api, profile, esc, date, toast }) {
   if (!['SUPER_ADMIN', 'ADMIN'].includes(profile.role)) {
     view.innerHTML = '<h1>Staff accounts</h1><p role="alert">Your role cannot manage staff accounts.</p>'; return;
@@ -12,6 +13,7 @@ export async function renderStaff({ view, api, profile, esc, date, toast }) {
     <dialog class="admin-dialog staff-dialog" id="staff-detail" aria-labelledby="staff-detail-title"><div id="staff-detail-body"></div><button class="button button-outline" id="staff-close" type="button">Close</button></dialog>
     <dialog class="admin-dialog staff-dialog" id="staff-confirm" aria-labelledby="staff-confirm-title"><form method="dialog"><h2 id="staff-confirm-title">Confirm account action</h2><p id="staff-confirm-message" class="staff-confirm-message"></p><div class="admin-actions"><button class="button button-outline" value="cancel">Cancel</button><button class="button button-primary" value="confirm">Confirm action</button></div></form></dialog>`;
   const filters = view.querySelector('#staff-filters'), invite = view.querySelector('#invite-form');
+  if (coreSite) invite.closest('section').hidden = true;
   const status = view.querySelector('#staff-status'), dialog = view.querySelector('#staff-detail');
   const confirmation = view.querySelector('#staff-confirm');
   function confirmAction(message) {
@@ -30,7 +32,7 @@ export async function renderStaff({ view, api, profile, esc, date, toast }) {
     view.querySelector('#invite-readiness').textContent = directory.invitationsEnabled
       ? 'An individual invitation expires after one hour or earlier if Supabase expires it. No default password is created.'
       : 'Sending is disabled until an administrator verifies the Supabase invite template, email delivery, and the exact invitation page URL in Auth settings.';
-    view.querySelector('#staff-directory').innerHTML = `<div class="admin-table-wrap"><table class="admin-table staff-table"><caption class="sr-only">Authorized staff directory</caption><thead><tr><th>Name</th><th>Notification email</th><th>Role</th><th>Account</th><th>Invitation</th><th>Last login</th><th>Details</th></tr></thead><tbody>${directory.staff.length ? directory.staff.map(p => `<tr><td>${esc(p.full_name || 'Unnamed account')}</td><td>${esc(p.notification_email)}</td><td>${badge(p.role)}</td><td>${badge(p.account_state)}</td><td>${invitationText(p)}</td><td>${date(p.last_login_at)}</td><td><button class="button button-outline" data-staff-id="${esc(p.id)}">${p.editable ? 'Manage' : 'View protected account'}</button></td></tr>`).join('') : '<tr><td colspan="7">No staff accounts match these filters.</td></tr>'}</tbody></table></div>`;
+    view.querySelector('#staff-directory').innerHTML = `<div class="admin-table-wrap" role="region" tabindex="0" aria-label="Staff directory"><table class="admin-table staff-table"><caption class="sr-only">Authorized staff directory</caption><thead><tr><th>Name</th><th>Notification email</th><th>Role</th><th>Account</th><th>Invitation</th><th>Last login</th><th>Details</th></tr></thead><tbody>${directory.staff.length ? directory.staff.map(p => `<tr><td>${esc(p.full_name || 'Unnamed account')}</td><td>${esc(p.notification_email)}</td><td>${badge(p.role)}</td><td>${badge(p.account_state)}</td><td>${invitationText(p)}</td><td>${date(p.last_login_at)}</td><td><button class="button button-outline" data-staff-id="${esc(p.id)}">${p.editable ? 'Manage' : 'View protected account'}</button></td></tr>`).join('') : '<tr><td colspan="7">No staff accounts match these filters.</td></tr>'}</tbody></table></div>`;
     status.textContent = `Showing ${directory.staff.length} account${directory.staff.length === 1 ? '' : 's'}${offset ? ` from ${offset + 1}` : ''}.`;
     view.querySelector('#staff-prev').disabled = offset === 0;
     view.querySelector('#staff-next').disabled = !directory.hasMore;

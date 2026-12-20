@@ -4,7 +4,7 @@ import { productManagement } from './api/product-management.mjs';
 import { services as serviceDefinitions } from '../js/data/services.js';
 import { processDelivery, notificationWorkerEnabled, startNotificationWorker } from './api/notification-mail.mjs';
 import { config, missingConfig } from './api/config.mjs';
-import { listEnquiries, positivePage } from './api/enquiry-query.mjs';
+import { detailFields, enquiryResponse, listEnquiries, positivePage } from './api/enquiry-query.mjs';
 import { uuid } from './api/staff-service.mjs';
 import { roles, statuses } from './api/constants.mjs';
 import { reply, readJson, sameOrigin, handleError } from './api/http.mjs';
@@ -63,16 +63,22 @@ async function handle(req, res) {
   const userRequest = (route, options = {}) => sb(route, { token: actor.session.accessToken, ...options });
   const adminRequest = (route, options = {}) => sb(route, { service: true, ...options });
 
+  const dashboardStats = () => userRequest('/rest/v1/rpc/admin_dashboard_stats', { method: 'POST', body: {} });
   if (path === '/api/admin/overview' && req.method === 'GET') {
+    // Older databases have CLOSED but no distinct RESOLVED state.
+    if (url.searchParams.get('view') === 'statuses') {
+      const stats = await dashboardStats();
+      return reply(res, 200, { statuses: statuses.filter(s => s !== 'RESOLVED' || Number.isSafeInteger(stats.resolved)) });
+    }
     const asOf = new Date().toISOString();
     const events = '/rest/v1/admin_activity?select=action,entity_type,created_at&order=created_at.desc,id.desc&limit=8';
-    const managesStaff = !req.coreSite && ['ADMIN', 'SUPER_ADMIN'].includes(actor.profile.role);
+    const managesStaff = ['ADMIN', 'SUPER_ADMIN'].includes(actor.profile.role);
     const countStaff = state => userRequest(`/rest/v1/profiles?role=eq.STAFF&account_state=eq.${state}&select=id&limit=1`, { exactCount: true });
     const staffEvents = '/rest/v1/admin_activity?select=action,entity_type,created_at,actor:profiles!admin_activity_actor_id_fkey!inner(full_name)&actor.role=eq.STAFF&order=created_at.desc,id.desc&limit=8';
     const [stats, recent, dueFollowUps, notifications, activity, enquiryActivity, staff] = await Promise.all([
-      userRequest('/rest/v1/rpc/admin_dashboard_stats', { method: 'POST', body: {} }),
+      dashboardStats(),
       userRequest('/rest/v1/enquiries?select=id,enquiry_code,customer_name,enquiry_type,status,created_at,assigned_to,follow_up_at&order=created_at.desc&limit=8'),
-      userRequest(`/rest/v1/enquiries?select=id,enquiry_code,customer_name,enquiry_type,status,follow_up_at&follow_up_at=lte.${encodeURIComponent(new Date().toISOString())}&status=not.in.(CONVERTED,CLOSED)&order=follow_up_at.asc&limit=8`),
+      userRequest(`/rest/v1/enquiries?select=id,enquiry_code,customer_name,enquiry_type,status,follow_up_at&follow_up_at=lte.${encodeURIComponent(new Date().toISOString())}&status=in.(NEW,CONTACTED,IN_PROGRESS)&order=follow_up_at.asc&limit=8`),
       userRequest('/rest/v1/admin_notifications?select=id,title,kind,enquiry_id,created_at,read_at&read_at=is.null&order=created_at.desc&limit=8'),
       userRequest(events),
       userRequest(events + '&entity_type=eq.ENQUIRY'),
@@ -101,21 +107,26 @@ async function handle(req, res) {
     const id = detail[1];
     const historyPage = positivePage(url.searchParams.get('historyPage'));
     const notesPage = positivePage(url.searchParams.get('notesPage'));
-    const rows = await userRequest(`/rest/v1/enquiries?id=eq.${id}&select=*,assignee:profiles!enquiries_assigned_to_fkey(full_name)`);
+    const rows = await userRequest(`/rest/v1/enquiries?id=eq.${id}&select=${detailFields}`);
     if (!rows.length) return reply(res, 404, { error: 'Enquiry not found or access denied.' });
     const [notes, activity, outbox] = await Promise.all([
       userRequest(`/rest/v1/enquiry_notes?enquiry_id=eq.${id}&select=id,author_id,author:profiles!enquiry_notes_author_id_fkey(full_name),note,created_at&order=created_at.desc,id.desc&limit=26&offset=${(notesPage-1)*25}`),
       userRequest(`/rest/v1/admin_activity?entity_type=eq.ENQUIRY&entity_id=eq.${id}&select=id,actor_id,actor:profiles!admin_activity_actor_id_fkey(full_name),action,details,created_at&order=created_at.desc,id.desc&limit=26&offset=${(historyPage-1)*25}`),
       !req.coreSite && ['SUPER_ADMIN', 'ADMIN'].includes(actor.profile.role) ? userRequest(`/rest/v1/email_outbox?enquiry_id=eq.${id}&select=id,status,attempts,last_error,updated_at,sent_at`) : Promise.resolve([])
     ]);
-    return reply(res, 200, { enquiry: rows[0], notes: notes.slice(0,25), activity: activity.slice(0,25),
+    return reply(res, 200, { enquiry: enquiryResponse(rows[0]), notes: notes.slice(0,25), activity: activity.slice(0,25),
       moreNotes: notes.length > 25, moreHistory: activity.length > 25, email: outbox[0] || null });
   }
   const statusRoute = path.match(/^\/api\/admin\/enquiries\/([0-9a-f-]{36})\/status$/i);
   if (statusRoute && req.method === 'PATCH') {
     if (!sameOrigin(req)) return reply(res, 403, { error: 'Request origin is not allowed.' });
     const body = await readJson(req, 4096); if (!statuses.includes(body.status)) return reply(res, 422, { error: 'Choose a valid enquiry status.' });
-    return reply(res, 200, { enquiry: await userRequest('/rest/v1/rpc/admin_update_enquiry_status', { method: 'POST', body: { p_enquiry_id: statusRoute[1], p_status: body.status } }) });
+    if (body.status === 'RESOLVED' && !Number.isSafeInteger((await dashboardStats()).resolved)) {
+      return reply(res, 422, {error:'This database does not support a separate Resolved status yet.'});
+    }
+    const enquiry = await userRequest('/rest/v1/rpc/admin_update_enquiry_status', { method: 'POST', body: { p_enquiry_id: statusRoute[1], p_status: body.status } });
+    if (enquiry?.id !== statusRoute[1] || enquiry.status !== body.status) return reply(res, 502, {error:'The status update could not be confirmed. Refresh and check the record.'});
+    return reply(res, 200, { enquiry: enquiryResponse(enquiry) });
   }
   const followUpRoute = path.match(/^\/api\/admin\/enquiries\/([0-9a-f-]{36})\/follow-up$/i);
   if (followUpRoute && req.method === 'PATCH') {
@@ -129,21 +140,30 @@ async function handle(req, res) {
       followUpAt = parsed.toISOString();
     }
     const enquiry = await userRequest('/rest/v1/rpc/admin_set_enquiry_follow_up', { method: 'POST', body: { p_enquiry_id: followUpRoute[1], p_follow_up_at: followUpAt } });
-    return reply(res, 200, { enquiry });
+    if (enquiry?.id !== followUpRoute[1] || (followUpAt === null ? enquiry.follow_up_at !== null : Date.parse(enquiry.follow_up_at) !== Date.parse(followUpAt))) {
+      return reply(res, 502, {error:'The follow-up could not be confirmed. Refresh and check the record.'});
+    }
+    return reply(res, 200, { enquiry: enquiryResponse(enquiry) });
   }
   const assignRoute = path.match(/^\/api\/admin\/enquiries\/([0-9a-f-]{36})\/assign$/i);
   if (assignRoute && req.method === 'PATCH') {
     if (!sameOrigin(req)) return reply(res, 403, { error: 'Request origin is not allowed.' });
     const body = await readJson(req, 4096); const assignee = body.assignee;
     if (assignee !== null && !uuid(assignee)) return reply(res, 422, { error: 'Choose a valid staff account or explicitly unassign.' });
-    return reply(res, 200, { enquiry: await userRequest('/rest/v1/rpc/admin_assign_enquiry', { method: 'POST', body: { p_enquiry_id: assignRoute[1], p_assignee: assignee } }) });
+    const enquiry = await userRequest('/rest/v1/rpc/admin_assign_enquiry', { method: 'POST', body: { p_enquiry_id: assignRoute[1], p_assignee: assignee } });
+    if (enquiry?.id !== assignRoute[1] || enquiry.assigned_to !== assignee) return reply(res, 502, {error:'The assignment could not be confirmed. Refresh and check the record.'});
+    return reply(res, 200, { enquiry: enquiryResponse(enquiry) });
   }
   const noteRoute = path.match(/^\/api\/admin\/enquiries\/([0-9a-f-]{36})\/notes$/i);
   if (noteRoute && req.method === 'POST') {
     if (!sameOrigin(req)) return reply(res, 403, { error: 'Request origin is not allowed.' });
     const body = await readJson(req, 32768); const note = typeof body.note === 'string' ? body.note.trim() : '';
     if (!note || note.length > 4000) return reply(res, 422, { error: 'Enter an internal note under 4000 characters.' });
-    return reply(res, 201, { note: await userRequest('/rest/v1/rpc/admin_add_enquiry_note', { method: 'POST', body: { p_enquiry_id: noteRoute[1], p_note: note } }) });
+    const saved = await userRequest('/rest/v1/rpc/admin_add_enquiry_note', { method: 'POST', body: { p_enquiry_id: noteRoute[1], p_note: note } });
+    if (saved?.enquiry_id !== noteRoute[1] || saved.author_id !== actor.user.id || saved.note !== note) {
+      return reply(res, 502, {error:'The note could not be confirmed. Refresh before retrying.'});
+    }
+    return reply(res, 201, { note: saved });
   }
   if (detail && req.method === 'DELETE') {
     if (!sameOrigin(req)) return reply(res, 403, { error: 'Request origin is not allowed.' });

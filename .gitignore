@@ -7,6 +7,7 @@
 # Supabase CLI local state, access metadata, and temporary database files.
 supabase/.temp/
 deploy/vercel/supabase/.temp/
+deploy/enquiry-lifecycle/supabase/.temp/
 supabase/.branches/
 
 # Locally installed dependencies and runtime artifacts.
