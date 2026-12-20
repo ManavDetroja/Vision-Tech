@@ -439,9 +439,14 @@ a.public-contact-item:hover {
 
 .contact-submit-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 13px;
   margin-top: 18px;
+}
+
+#contact-retry[hidden] {
+  display: none;
 }
 
 .contact-submit-row .button:disabled {

@@ -22,6 +22,7 @@ globalThis.fetch = async (url, options) => {
   }
   assert.equal(new URL(url).origin, config.supabaseUrl);
   const path = new URL(url).pathname;
+  if (path === '/rest/v1/enquiries' && new URL(url).search === '?select=id&limit=0') return Response.json([]);
   if (missingRpc) return Response.json({code:'PGRST202', message:'private schema detail'}, {status:404});
   if (path.endsWith('/issue_enquiry_challenge')) {
     if (challenges.has(body.p_id)) return Response.json('limited');

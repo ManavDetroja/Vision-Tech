@@ -14,7 +14,8 @@ import {config} from '../api/config.mjs';
 import {hostedSessions} from '../api/hosted-sessions.mjs';
 
 const vercel = new URL(import.meta.url).search === '?vercel';
-const origin=vercel ? 'https://vt-isolated-fixture.vercel.app' : 'https://visiontech.invalid';
+const origin=vercel ? 'https://vt-isolated-fixture.vercel.app' : 'https://visiontech-staging--vt-fixture.netlify.app';
+const branchContext={ip:'127.0.0.1',site:{name:'vt-fixture'},deploy:{context:'branch-deploy'}};
 const password=randomUUID(), token=randomUUID();
 const records=new Map();
 let storeUnavailable=false, submissionUnavailable=false, revocations=0;
@@ -77,6 +78,10 @@ before(async()=>{
       if(data.email!==user.email || data.password!==password) return Response.json({}, {status:400});
       return Response.json({user,access_token:token,refresh_token:randomUUID(),expires_in:3600});
     }
+    if(path==='/rest/v1/enquiries' && url.search==='?select=id&limit=0') {
+      assert.equal(options.headers.apikey,'fixture-private');
+      return Response.json([]);
+    }
     if(path==='/rest/v1/rpc/submit_public_enquiry'){
       assert.equal(options.headers.apikey,'fixture-private');
       if (submissionUnavailable) return Response.json({}, {status:503});
@@ -109,7 +114,7 @@ after(async()=>{
   await rm(root,{recursive:true});
 });
 async function dispatch(req) {
-  if (!vercel) return visiontech(req,{ip:'127.0.0.1'});
+  if (!vercel) return visiontech(req,branchContext);
   const url=new URL(req.url);
   const rule=routes.find(r=>r.dest && new RegExp(r.src).test(url.pathname) && r.has?.[0].value===url.host);
   assert.ok(rule,'No native route for '+url.pathname);
@@ -126,6 +131,39 @@ const request=(path,body,cookie='',source=origin)=>dispatch(new Request(origin+'
   method:body?'POST':'GET',headers:{origin:source,cookie,'content-type':'application/json'},
   body:body?JSON.stringify(body):undefined}));
 const credentials={email:user.email,password};
+test('health is a non-cached same-origin GET with a minimal response and explicit server configuration',async()=>{
+  const res=await request('health');
+  assert.equal(res.status,200);
+  assert.match(res.headers.get('cache-control'),/no-store/);
+  assert.deepEqual(await res.json(),{ready:true});
+  assert.equal((await request('health',{})).status,404);
+  assert.equal((await request('health',null,'','https://other.invalid')).status,403);
+  const saved={...config};
+  try {
+    for (const wrong of [{secretKey:''},{publishableKey:config.secretKey},{rateSecret:' '.repeat(33)},
+      {supabaseUrl:'https://other.invalid'}]) {
+      Object.assign(config,saved,wrong);
+      assert.equal((await request('health')).status,503);
+      assert.equal((await request('enquiries',{})).status,503);
+    }
+  } finally { Object.assign(config,saved); }
+});
+if (!vercel) test('Netlify rejects production, PRs, missing context and the wrong site on an otherwise valid host',async()=>{
+  for (const override of [{deploy:{context:'production'}},{deploy:{context:'deploy-preview'}},
+    {deploy:undefined},{site:undefined},{site:{name:'other'}}]) {
+    const req=new Request(origin+'/api/enquiries',{method:'POST',headers:{origin}});
+    assert.equal((await visiontech(req,{...branchContext,...override})).status,503);
+  }
+});
+if (!vercel) test('Netlify rejects even a matching APP_ORIGIN on the non-branch alias',async()=>{
+  config.appOrigin='https://vt-fixture.netlify.app';
+  try {
+    for (const path of ['health','enquiries','auth/session']) {
+      const req=new Request(config.appOrigin+'/api/'+path,{method:path==='enquiries'?'POST':'GET',headers:{origin:config.appOrigin}});
+      assert.equal((await dispatch(req)).status,503);
+    }
+  } finally { config.appOrigin=origin; }
+});
 test('host rejects misconfiguration, cross-origin access, invalid credentials and non-admin roles',async()=>{
   assert.equal((await request('admin/enquiries')).status,401);
   assert.equal((await request('admin/overview')).status,401);
@@ -229,6 +267,7 @@ test((vercel?'Vercel':'Netlify')+' packaged HTTPS form, cookie login, dashboard,
     return route.fulfill({path:join(site,url.pathname)}).catch(()=>route.abort());
   });
   await page.goto(origin+'/contact.html');
+  await page.getByRole('button',{name:'Send enquiry'}).waitFor();
   await page.fill('#contact-name','Synthetic Customer');
   await page.fill('#contact-phone','2025550154');
   await page.selectOption('#contact-type','general');

@@ -23,7 +23,7 @@ async function serve(request) {
   const routes = url.searchParams.getAll('__vt');
   if (routes.length > 1) return reject(400, 'Invalid route.');
   if (url.pathname === '/api/core') {
-    if (!/^(?:auth|admin|public|enquiries)(?:\/[a-z0-9-]+)*$/.test(routes[0] || '')) {
+    if (!/^(?:auth|admin|public|enquiries|health)(?:\/[a-z0-9-]+)*$/.test(routes[0] || '')) {
       return reject(404, 'Not found.');
     }
     url.pathname = '/api/' + routes[0];

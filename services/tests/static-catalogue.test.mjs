@@ -293,9 +293,10 @@ test('packaged static catalogue and gallery run without an API at the root and u
   assert.equal(decoded, 39);
   assert.deepEqual(unexpected, []);
   // Other site consumers must still use the same catalogue. Supply only
-  // their independent service and business-settings fixtures.
+  // their independent service, business-settings and contact readiness fixtures.
   await page.route('**/api/public/services', r => r.fulfill({ json: { services: [] } }));
   await page.route('**/api/public/contact-settings', r => r.fulfill({ json: {} }));
+  await page.route('**/api/health', r => r.fulfill({ json: { ready: false } }));
   await page.goto(prefix + '/index.html');
   await page.waitForFunction(() => document.querySelector('#featured-products')?.children.length > 0);
   assert.doesNotMatch(await page.locator('#featured-products').innerText(), /unavailable/i);
@@ -304,6 +305,7 @@ test('packaged static catalogue and gallery run without an API at the root and u
   await page.goto(prefix + '/contact.html?type=product&model=CP-E31Q');
   await page.waitForFunction(() => document.querySelector('#contact-model')?.value === 'CP-E31Q');
   assert.equal(await page.locator('#contact-product-models option').count(), 19);
+  await page.getByRole('button',{name:'Check enquiry details'}).waitFor();
   // Simulate a non-loopback HTTPS host without sending any network request
   // outside the machine. Exercise real packaged JS, integrity and SEO paths.
   const hosted = 'https://catalogue.invalid';

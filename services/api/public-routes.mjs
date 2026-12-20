@@ -25,7 +25,8 @@ async function readiness() {
 export async function publicRoutes(req, res, path) {
   if (path === '/api/health' && req.method === 'GET') {
     const health = await readiness();
-    reply(res, health.ready ? 200 : 503, health);
+    const status = req.coreSite ? { ready: health.ready } : health;
+    reply(res, health.ready ? 200 : 503, req.enquiriesPaused ? { ...status, enquiriesEnabled: false } : status);
     return true;
   }
   if (path !== '/api/enquiries' || req.method !== 'POST') return false;

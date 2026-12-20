@@ -7,18 +7,20 @@ import { hostedSessions } from './api/hosted-sessions.mjs';
 import { managers } from './api/permissions.mjs';
 
 const routes = {
-  GET: /^\/api\/(?:public\/(?:services|contact-settings)|auth\/session|admin\/(?:overview|activity|notifications|enquiries(?:\/[a-f0-9-]{36})?))$/,
+  GET: /^\/api\/(?:health|public\/(?:services|contact-settings)|auth\/session|admin\/(?:overview|activity|notifications|enquiries(?:\/[a-f0-9-]{36})?))$/,
   POST: /^\/api\/(?:enquiries|auth\/(?:login|logout)|admin\/notifications\/(?:read-all|[a-f0-9-]{36}\/read))$/,
   PATCH: /^\/api\/admin\/enquiries\/[a-f0-9-]{36}\/status$/
 };
 const reject = (status, error) => Response.json({error}, {status,headers:{'Cache-Control':'no-store'}});
 
-export async function coreRequest(request, ip, openStore, database = 'https://fszrsispjxunckknphaw.supabase.co') {
+export async function coreRequest(request, ip, openStore, database) {
   const url = new URL(request.url);
   if (!Object.hasOwn(routes, request.method) || !routes[request.method].test(url.pathname)) return reject(404,'Not found.');
   if (url.protocol !== 'https:' || url.origin !== config.appOrigin ||
       !database || config.supabaseUrl !== database || missingConfig().length ||
-      !isIP(ip) || config.emailProvider !== 'disabled' || process.env.NOTIFICATION_WORKER_ENABLED === 'true') {
+      !config.publishableKey.trim() || !config.secretKey.trim() || config.secretKey === config.publishableKey ||
+      config.rateSecret.trim().length < 32 || !isIP(ip) ||
+      config.emailProvider !== 'disabled' || process.env.NOTIFICATION_WORKER_ENABLED !== 'false') {
     return reject(503,'Site API configuration is incomplete.');
   }
   const origin = request.headers.get('origin');

@@ -48,6 +48,13 @@ try {
     assert.equal(upstream.options.headers.apikey, config.secretKey);
   });
   await test('optional email supported in validator', () => assert.equal(validateEnquiry({ ...payload, email: '' }).email, ''));
+  await test('missing or non-boolean consent is rejected before database access', async () => {
+    const before = calls.length;
+    for (const consent of [false, undefined, 'true']) {
+      assert.equal((await send({ ...payload, consent })).status, 422);
+    }
+    assert.equal(calls.length, before);
+  });
   await test('duplicate database acknowledgement returns same ID without a second success creation', async () => {
     mode = 'duplicate'; const r = await send(); assert.equal(r.status, 200); assert.equal(r.data.enquiryId, 'VT-TEST-000001'); mode = 'success';
   });
