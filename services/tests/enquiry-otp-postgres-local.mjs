@@ -1,5 +1,5 @@
 // The historical filename is retained for local tooling. No OTP draft is needed.
-// Run in a fresh disposable vt_direct_submission_test database with the ten baseline migrations applied.
+// Run in a fresh disposable vt_direct_submission_test database using the release manifest.
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { disposableDatabase } from './disposable-psql.mjs';
@@ -55,6 +55,28 @@ try {
   assert.equal(await query("select has_function_privilege('anon','public.submit_public_enquiry(jsonb,uuid,text)','execute') or has_function_privilege('authenticated','public.submit_public_enquiry(jsonb,uuid,text)','execute')"),'f');
   assert.equal(await query("select count(*) from public.enquiries where idempotency_key=:'key' and customer_email=''",{key}),'1');
   console.log('PASS authenticated admin read, status persistence, audit entry, RPC isolation');
+  // Use separate connections so every read checks the previous commit and its RLS rules.
+  const enquiry = await query("select id from public.enquiries where idempotency_key=:'key'", {key});
+  const staff = randomUUID();
+  await query("insert into auth.users(id,email) values(:'staff','staff@example.invalid');"+
+    "update public.profiles set role='STAFF', account_state='ACTIVE' where id=:'staff';",{staff});
+  const asUser = (user,statement) => query(
+    "begin;set local role authenticated;set local request.jwt.claim.role='authenticated';"+
+    "set local request.jwt.claim.sub=:'user';"+statement+";commit;",{user,staff,enquiry});
+  const read = "select count(*) from public.enquiries where id=:'enquiry'";
+  const note = "select (public.admin_add_enquiry_note(:'enquiry','Internal QA')).note";
+  assert.equal(await asUser(staff,read),'0');
+  assert.equal(await asUser(admin,"select (public.admin_assign_enquiry(:'enquiry',:'staff')).assigned_to"),staff);
+  assert.equal(await asUser(staff,read),'1');
+  assert.equal(await asUser(staff,note),'Internal QA');
+  assert.equal(await asUser(staff,"select (public.admin_set_enquiry_follow_up(:'enquiry',now()+interval '1 day')).follow_up_at > now()"),'t');
+  assert.equal(await asUser(admin,"select count(*) from public.enquiries e join public.enquiry_notes n on n.enquiry_id=e.id "+
+    "where e.id=:'enquiry' and e.assigned_to=:'staff' and n.author_id=:'staff' and n.note='Internal QA' and e.follow_up_at>now()"),'1');
+  assert.equal(await asUser(admin,"select (public.admin_assign_enquiry(:'enquiry',null)).assigned_to is null"),'t');
+  assert.equal(await asUser(staff,read),'0');
+  await assert.rejects(asUser(staff,note),/Disposable SQL operation failed/);
+  assert.equal(await asUser(admin,"select count(*) from public.enquiry_notes where enquiry_id=:'enquiry'"),'1');
+  console.log('PASS release paths: assignment, staff access, internal note, follow-up, unassignment and former-assignee denial');
   for(let i=1;i<=6;i++){
     const run=()=>query("begin;set local role service_role;set local request.jwt.claim.role='service_role';"+
       "select public.submit_public_enquiry(:'body',:'id',repeat('8',64));commit;",{id:randomUUID(),body:JSON.stringify(body)});

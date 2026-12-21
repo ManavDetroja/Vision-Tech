@@ -24,6 +24,10 @@ export async function postgresFixture(user) {
     enquiry:()=>auth('select to_jsonb(e) from public.enquiries e'),
     stats,
     notes:()=>auth("select coalesce(jsonb_agg(n),'[]') from public.enquiry_notes n"),
+    assign:data=>auth("select to_jsonb(public.admin_assign_enquiry(:'id',:'assignee'))",
+      {id:data.p_enquiry_id,assignee:data.p_assignee}),
+    follow:data=>auth("select to_jsonb(public.admin_set_enquiry_follow_up(:'id',:'at'))",
+      {id:data.p_enquiry_id,at:data.p_follow_up_at}),
     addNote:data=>auth("select to_jsonb(public.admin_add_enquiry_note(:'id',:'note'))",
       {id:data.p_enquiry_id,note:data.p_note}),
     async status(data){

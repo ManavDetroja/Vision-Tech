@@ -1,4 +1,4 @@
-"""Test direct submission on ten migrations, then historical drafts separately on a new loopback PostgreSQL 17 cluster.
+"""Test the direct-submission release and historical drafts separately on a new loopback PostgreSQL 17 cluster.
 
 Use local binaries, a clean copy of the pinned Auth migration sources and pgTAP.
 There is no existing-cluster option. Nothing reads a project .env or downloads dependencies.
@@ -41,6 +41,12 @@ def rehearse(args, temp):
             not run(["git", "-C", auth, "status", "--porcelain"]).stdout, "Auth fixture checkout mismatch")
     migrations = sorted((ROOT / "supabase/migrations").glob("*.sql"))
     require(len(migrations) == 12 and [p.name for p in migrations[-2:]] == list(DRAFTS), "Migration set changed")
+    session_sql = ROOT / "deploy/vercel/supabase/migrations/20261216122416_vercel_admin_sessions.sql"
+    release = [*migrations[:-1], session_sql]
+    manifest = (ROOT / "deploy/vercel/release.sha256").read_text("ascii").splitlines()
+    require(manifest == [hashlib.sha256(p.read_bytes()).hexdigest() + "  " +
+                         p.relative_to(ROOT).as_posix() for p in release],
+            "Release files, ordering or hashes changed. Use a clean LF checkout.")
     for path in migrations[-2:]:
         require(hashlib.sha256(path.read_bytes()).hexdigest() == DRAFTS[path.name], "Review hash changed: " + path.name)
 
@@ -65,7 +71,7 @@ def rehearse(args, temp):
     ctl = [bin_dir / "pg_ctl", "-D", data, "-w"]
     def sql(db, query=None, file=None):
         return run([psql, "-XAtqw", "-h", "127.0.0.1", "-p", port, "-U", "postgres", "-d", db,
-                    "-v", "ON_ERROR_STOP=1", *(["-1"] if file in migrations else []), "-f", file or "-"], input=query)
+                    "-v", "ON_ERROR_STOP=1", *(["-1"] if file in migrations or file == session_sql else []), "-f", file or "-"], input=query)
 
     # On Windows the background postmaster can inherit captured pipes and keep the parent waiting for EOF.
     subprocess.run([*ctl, "-l", temp / "postgres.log", "-o", f"-p {port} -c listen_addresses=127.0.0.1", "start"],
@@ -97,10 +103,11 @@ def rehearse(args, temp):
         sql(TEMPLATE, fixture[fixture.index("CREATE SCHEMA storage;"):fixture.index("CREATE EXTENSION pgcrypto;")])
         for path in migrations:
             if path.name == next(iter(DRAFTS)):
-                # Clone the ten-version baseline before the separate, historical OTP draft
-                # revokes the submission RPC. Keep the later SQL regressions isolated.
+                # Complete the release on its own clone, without the OTP or RESOLVED drafts.
                 sql("postgres", "create database vt_direct_submission_test template vt_lock_template;")
-                sql("vt_direct_submission_test", file=ROOT / "deploy/vercel/supabase/migrations/20261216122416_vercel_admin_sessions.sql")
+                sql("vt_direct_submission_test", file=path)
+                sql("vt_direct_submission_test", file=session_sql)
+                print("PASS 12 pinned release files in order (baseline, locking, sessions)", flush=True)
                 review = (ROOT / "deploy/vercel/check-readiness.sql").read_text()
                 inventory, count, _ = review.split(";", 2)
                 checks = sql("vt_direct_submission_test", inventory).stdout
@@ -127,7 +134,7 @@ def rehearse(args, temp):
                     rollback;
                 """)
                 require(checks.stdout.splitlines() == ["t"]*6, "Session store ACL, expiry or CRUD validation failed")
-                print("PASS 6 Vercel session checks on the ten-version clone (RLS, grants, service insert/read/delete, TTL)")
+                print("PASS 6 Vercel session checks on the release clone (RLS, grants, service insert/read/delete, TTL)")
                 env.update(VT_LOCAL_PSQL=str(psql), VT_LOCAL_PGPORT=str(port))
                 print(run(["node", ROOT / "services/tests/enquiry-otp-postgres-local.mjs"]).stdout, end="")
                 if env.get("VT_PLAYWRIGHT_MODULE"):
