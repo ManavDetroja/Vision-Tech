@@ -114,6 +114,17 @@ before(async()=>{
       };
       return Response.json(product);
     }
+    if(path==='/rest/v1/rpc/admin_assign_enquiry'){
+      assert.equal(data.p_enquiry_id,row.id);
+      assert.equal(data.p_assignee,user.id);
+      row=sql?await sql.assign(data):{...row,assigned_to:data.p_assignee};
+      return Response.json(row);
+    }
+    if(path==='/rest/v1/rpc/admin_set_enquiry_follow_up'){
+      assert.equal(data.p_enquiry_id,row.id);
+      row=sql?await sql.follow(data):{...row,follow_up_at:data.p_follow_up_at};
+      return Response.json(row);
+    }
     if(path==='/rest/v1/rpc/admin_add_enquiry_note'){
       assert.equal(data.p_enquiry_id,row.id);
       const note=sql ? await sql.addNote(data) : {id:randomUUID(),enquiry_id:row.id,author_id:user.id,note:data.p_note,created_at:new Date().toISOString()};
@@ -329,6 +340,16 @@ test((vercel?'Vercel':'Netlify')+' packaged HTTPS form, cookie login, dashboard,
   await page.goto(origin+'/admin/enquiries.html');
   await page.waitForSelector('#enquiry-results table');
   await fits();
+  await page.fill('input[name=q]',row.enquiry_code);
+  await page.selectOption('select[name=status]','NEW');
+  const filtered=page.waitForResponse(response=>{
+    const url=new URL(response.url());
+    return url.pathname==='/api/admin/enquiries' && url.searchParams.get('q')===row.enquiry_code &&
+      url.searchParams.get('status')==='NEW';
+  },{timeout:6000});
+  await page.getByRole('button',{name:'Apply filters'}).click();
+  assert.equal((await filtered).status(),200);
+  await page.waitForSelector('#enquiry-results table');
   await page.getByText(row.enquiry_code,{exact:true}).first().click();
   await page.getByText(row.customer_message,{exact:true}).waitFor();
   assert.equal(await page.locator('#email-retry, #delete-enquiry').count(),0);
@@ -337,10 +358,20 @@ test((vercel?'Vercel':'Netlify')+' packaged HTTPS form, cookie login, dashboard,
   await page.fill('#note-text','Internal QA follow-up');
   await page.click('#note-form button');
   await page.getByText('Internal QA follow-up',{exact:true}).waitFor();
+  await page.selectOption('[data-field=assign]',user.id);
+  await page.waitForSelector('[data-field=assign][data-original="'+user.id+'"]');
+  await page.reload();
+  await page.waitForSelector('[data-field=assign][data-original="'+user.id+'"]');
+  const date=new Date(Date.now()+7*86400000).toISOString().slice(0,10);
+  await page.fill('#follow-date',date);
+  await page.click('#follow-save');
+  await page.waitForSelector('#follow-date[value="'+date+'"]');
   await page.selectOption('[data-field=status]','CONTACTED');
   await page.waitForSelector('[data-original=CONTACTED]');
   await page.reload();
   await page.waitForSelector('[data-original=CONTACTED]');
+  assert.equal(await page.inputValue('[data-field=assign]'),user.id);
+  assert.equal(await page.inputValue('#follow-date'),date);
   await page.getByText('Internal QA follow-up',{exact:true}).waitFor();
   for(const state of ['IN_PROGRESS','RESOLVED','CLOSED']){
     await page.selectOption('[data-field=status]',state);
