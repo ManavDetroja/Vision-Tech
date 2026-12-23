@@ -1,0 +1,468 @@
+/* Shared product surfaces. Keep the editorial and management pages independent. */
+body[data-page="products"] {
+  --studio-base:#06111f;
+  --studio-line:#263d58;
+  --studio-blue:#99caff;
+  --studio-muted:#b0c2d8;
+  --studio-surface:#0d1d30;
+  color:#f4f8ff;
+  background:var(--studio-base);
+}
+body[data-page="products"] .site-main { background:var(--studio-base); }
+body[data-page="products"] :focus-visible { outline:3px solid #73bdff; outline-offset:2px; }
+
+.catalogue-shell {
+  width:min(calc(100% - 28px),1440px);
+  margin-inline:auto;
+}
+.catalogue-page .catalogue-hero {
+  background:linear-gradient(90deg,#06111f 0%,#08182be6 42%,#1025424d),
+    url("../assets/images/hero/security-architecture.webp") 75% 48% / cover;
+  border-bottom:1px solid var(--studio-line);
+}
+.catalogue-hero-inner { padding:18px 0; }
+.catalogue-hero-copy > p { margin:0; color:#cbdbef; line-height:1.45; font-size:.9rem; }
+.catalogue-hero-copy .catalogue-kicker, .catalogue-page .card-category {
+  display:flex;
+  align-items:center;
+  gap:12px;
+  color:var(--studio-blue);
+  font-size:.68rem;
+  font-weight:700;
+  letter-spacing:.115em;
+  text-transform:uppercase;
+}
+.catalogue-kicker span {
+  padding-left:12px;
+  border-left:1px solid #5384ac;
+  font-variant-numeric:tabular-nums;
+  color:#deebff;
+}
+.catalogue-hero h1 {
+  margin:6px 0 0;
+  font-size:clamp(1.75rem,8.3vw,2.6rem);
+  line-height:1.12;
+  font-weight:650;
+  color:#fff;
+  letter-spacing:-.045em;
+}
+body.catalogue-page[data-page="products"] .catalogue-section {
+  padding:0 0 60px;
+  background:var(--studio-base);
+  color:#eff6ff;
+}
+.catalogue-categories {
+  position:relative;
+  display:flex;
+  align-items:center;
+  gap:20px;
+  overflow-x:auto;
+  scrollbar-width:none;
+  border-bottom:1px solid var(--studio-line);
+}
+.catalogue-categories button {
+  flex:none;
+  position:relative;
+  min-height:48px;
+  padding:0 3px;
+  min-width:44px;
+  color:var(--studio-muted);
+  background:none;
+  border:0;
+  font:inherit;
+  font-size:.9rem;
+  font-weight:600;
+  cursor:pointer;
+}
+.catalogue-categories button::after {
+  content:"";
+  position:absolute;
+  inset:auto 0 0;
+  height:3px;
+  background:#479cff;
+  transform:scaleX(0);
+  transition:transform .25s;
+}
+.catalogue-categories button:hover, .catalogue-categories button[aria-pressed="true"] { color:#fff; }
+.catalogue-categories button[aria-pressed="true"]::after { transform:scaleX(1); }
+.catalogue-page .catalogue-categories button:focus-visible { outline-offset:-4px; }
+.catalogue-tools { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:10px; margin-top:14px; }
+.catalogue-page :is(.catalogue-tools,.product-grid,.empty-state)[hidden] { display:none; }
+.catalogue-tools .search-field { position:relative; display:flex; grid-column:1; align-items:center; min-width:0; }
+.catalogue-tools svg { width:19px; height:19px; fill:none; stroke:currentColor; stroke-width:1.7; stroke-linecap:round; }
+.catalogue-tools .search-field svg { position:absolute; left:12px; color:var(--studio-blue); pointer-events:none; }
+.catalogue-page .catalogue-tools :is(input,select,button) {
+  min-width:0;
+  height:44px;
+  border-radius:10px;
+  border:1px solid #344c68;
+  color:#f2f7ff;
+  background:#0e2035;
+  font:inherit;
+  font-size:.9rem;
+  padding:0 12px;
+  cursor:pointer;
+  color-scheme:dark;
+}
+.catalogue-page .catalogue-tools input {
+  cursor:text;
+  width:100%;
+  padding:0 8px 0 40px;
+  font-size:1rem;
+}
+.catalogue-tools input::placeholder { color:#a8bcd2; font-size:.88rem; }
+.catalogue-tools .mobile-filter-toggle { display:flex; align-items:center; gap:8px; }
+.catalogue-page .catalogue-tools .mobile-filter-toggle:is([aria-expanded="true"],.has-filters) {
+  border-color:#76b7ff;
+  background:#163d6c;
+}
+.catalogue-page #catalogue-controls { grid-column:1/-1; min-width:0; }
+.catalogue-page .catalogue-controls {
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  align-items:end;
+  padding:0;
+  gap:10px;
+  border:0;
+  background:transparent;
+  box-shadow:none;
+}
+.catalogue-page .catalogue-controls label { min-width:0; color:var(--studio-muted); font-weight:500; }
+.catalogue-page .catalogue-tools .clear-filters { background:transparent; color:var(--studio-blue); }
+.catalogue-page .result-count { margin:10px 0; color:var(--studio-muted); font-size:.8rem; font-weight:500; }
+.catalogue-page .product-grid {
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:12px 10px;
+  align-items:stretch;
+}
+.catalogue-card {
+  display:flex;
+  flex-direction:column;
+  min-width:0;
+  overflow:hidden;
+  background:var(--studio-surface);
+  border:1px solid var(--studio-line);
+  border-radius:14px;
+  transition:transform .25s ease,border-color .25s ease,box-shadow .25s;
+}
+.catalogue-card-image {
+  display:grid;
+  place-items:center;
+  overflow:hidden;
+  aspect-ratio:1.24;
+  background:radial-gradient(ellipse at 50% 92%,#436284,#203952 50%,#12243b 95%);
+  border-bottom:1px solid #35506c;
+}
+.catalogue-card .catalogue-card-photo {
+  display:grid;
+  grid-template:minmax(0,1fr) / minmax(0,1fr);
+  place-items:center;
+  width:100%;
+  height:100%;
+  min-height:0;
+  background:none;
+  border:0;
+}
+.catalogue-card .catalogue-card-photo img {
+  width:100%;
+  height:100%;
+  min-height:0;
+  max-height:none;
+  object-fit:contain;
+  padding:5%;
+  scale:var(--photo-scale,1);
+  filter:drop-shadow(0 9px 9px #02091170);
+  transition:transform .35s ease;
+}
+/* The original 400 × 520 exports include transparent framing. */
+.catalogue-card .catalogue-card-photo img[data-framing="portrait"] { --photo-scale:1.19; }
+.catalogue-card .catalogue-card-photo img[data-framing="wide"] { --photo-scale:1.62; }
+.catalogue-card .photo-unavailable { color:#d8e9ff; font-size:.8rem; text-align:center; }
+.catalogue-card-body { display:flex; flex:1; flex-direction:column; padding:11px; overflow-wrap:anywhere; }
+.catalogue-page .card-category { display:block; margin:0 0 6px; font-size:.72rem; letter-spacing:.01em; text-transform:none; }
+.catalogue-card h2 { color:#f5f8ff; margin:0 0 6px; font-size:clamp(.93rem,3.9vw,1.06rem); line-height:1.25; letter-spacing:-.018em; font-weight:650; }
+.catalogue-card h2 a { color:inherit; text-decoration:none; }
+.catalogue-card h2 a:hover { text-decoration:underline; }
+.card-model { margin:0 0 8px; color:#b6c9e1; font-size:.73rem; letter-spacing:-.005em; }
+.card-model strong { font-weight:500; }
+.card-facts, .card-facts-empty { display:grid; gap:3px; margin:0 0 8px; font-size:.76rem; color:#d2e2f7; }
+.card-facts div { display:flex; flex-wrap:wrap; gap:0 6px; }
+.card-facts dt { color:var(--studio-blue); }
+.card-facts dd { margin:0; }
+.card-price { margin:auto 0 10px; font-weight:500; font-size:.78rem; color:#c4d5e9; }
+.card-actions { display:flex; gap:6px; }
+.card-actions a {
+  display:inline-flex;
+  flex:1;
+  align-items:center;
+  justify-content:center;
+  gap:5px;
+  min-height:44px;
+  color:#d6eaff;
+  border:1px solid #3a5980;
+  border-radius:8px;
+  font-weight:600;
+  font-size:.8rem;
+  text-decoration:none;
+}
+.card-actions a:first-child { color:#fff; background:#155dc9; border-color:#2871d9; }
+.card-actions a:hover { background:#1a66db; color:#fff; }
+.catalogue-card:focus-within, .catalogue-card:hover { border-color:#6599d8; }
+.catalogue-page .empty-state { color:#dce7f6; background:#192c43; border-color:#354b65; }
+.catalogue-page .empty-state :is(h2,p) { color:inherit; }
+@media (max-width:599px) {
+  .catalogue-hero-copy > p:last-child, .card-actions span, .card-facts-empty, .card-category span { display:none; }
+  .card-facts div:nth-child(n+2) { display:none; }
+  .catalogue-categories { margin-right:-14px; padding-right:14px; }
+}
+@media (max-width:349px) {
+  .catalogue-page .product-grid { grid-template-columns:minmax(0,1fr); }
+  .catalogue-card-image { aspect-ratio:1.65; }
+}
+@media (max-width:950px) {
+  .catalogue-page #catalogue-controls[data-collapsed="true"] { display:none; }
+}
+@media (min-width:600px) {
+  .catalogue-shell { width:min(92%,1440px); }
+  .catalogue-hero-inner { padding:clamp(20px,1.7vw,32px) 0; }
+  .catalogue-hero h1 { font-size:clamp(2.3rem,4.2vw,4rem); margin:8px 0 10px; }
+  .catalogue-hero-copy > p:last-child { font-size:1rem; max-width:36em; }
+  .catalogue-categories button { min-height:56px; }
+  .catalogue-page .product-grid { gap:clamp(16px,1.5vw,24px); }
+  .catalogue-card-body { padding:clamp(16px,1.45vw,22px); }
+  .catalogue-page .card-category { font-size:.76rem; letter-spacing:.05em; text-transform:uppercase; }
+  .catalogue-card h2 { font-size:clamp(1.14rem,1.45vw,1.35rem); }
+  .card-model, .card-facts, .card-facts-empty, .card-price, .card-actions a { font-size:.88rem; }
+  .card-price { padding-top:4px; }
+  .card-actions a:first-child { flex:1.35; }
+  .catalogue-card-image { aspect-ratio:1.7; }
+  .catalogue-page .result-count { margin:14px 0; font-size:.9rem; }
+}
+@media (min-width:951px) {
+  .catalogue-page .product-grid { grid-template-columns:repeat(3,minmax(0,1fr)); }
+  .catalogue-page .catalogue-tools { grid-template-columns:minmax(220px,1fr) minmax(580px,1.8fr); margin-top:20px; }
+  .catalogue-page #catalogue-controls { grid-column:auto; }
+  .catalogue-page .catalogue-controls { grid-template-columns:repeat(3,minmax(0,1fr)) auto; }
+  .catalogue-page .catalogue-controls label span { position:absolute; clip-path:inset(50%); }
+  .catalogue-page .mobile-filter-toggle { display:none; }
+  .catalogue-categories { gap:30px; }
+  .catalogue-categories button { font-size:1rem; }
+}
+@media (min-width:1280px) {
+  .catalogue-page .product-grid { grid-template-columns:repeat(4,minmax(0,1fr)); }
+}
+@media (hover:hover) and (prefers-reduced-motion:no-preference) {
+  .catalogue-card:hover {
+    transform:perspective(1100px) translateY(-4px) rotateX(var(--tilt-x,0deg)) rotateY(var(--tilt-y,0deg));
+    box-shadow:0 18px 40px #02081266;
+  }
+  .catalogue-card:hover .catalogue-card-photo img { transform:scale(1.065); }
+}
+@media (prefers-reduced-motion:no-preference) {
+  .catalogue-card.card-revealed { animation:catalogue-reveal .38s ease; }
+  @keyframes catalogue-reveal { from { opacity:.65; transform:translateY(8px); } }
+}
+@media (prefers-reduced-motion:reduce) {
+  .catalogue-page *, .product-detail-page-body * { scroll-behavior:auto !important; animation-duration:.01ms !important; transition-duration:.01ms !important; }
+}
+
+.product-detail-page-body .product-detail-section {
+  padding:clamp(20px,3vw,48px) 0 80px;
+  color:#eaf2ff;
+  background:radial-gradient(ellipse at 85% 2%,#203b5a,#101e30 45%);
+}
+.product-detail-page-body .product-detail-section > .container {
+  width:min(calc(100% - clamp(32px,8vw,144px)),1640px);
+  max-width:none;
+}
+.product-detail-page-body .breadcrumbs { color:#b6c9e0; margin-bottom:20px; }
+.product-detail-page-body .breadcrumbs a { color:#9fc6ff; }
+.product-detail-page-body .detail-layout {
+  display:grid;
+  grid-template-columns:minmax(0,1.25fr) minmax(320px,.8fr);
+  gap:0;
+  align-items:stretch;
+  overflow:hidden;
+  border:1px solid #3c526c;
+  border-radius:12px;
+  background:#192b42;
+  box-shadow:0 20px 52px #050d1938;
+}
+.product-detail-page-body .detail-media-column { min-width:0; display:grid; }
+.product-detail-page-body .detail-art {
+  display:grid;
+  align-items:center;
+  min-height:clamp(360px,40vw,700px);
+  padding:clamp(14px,2vw,34px);
+  border:0;
+  border-right:1px solid #3c526c;
+  background:radial-gradient(ellipse at 48% 38%,#3b5978 0%,#213953 44%,#13253b 100%);
+  box-shadow:none;
+}
+.product-detail-page-body .detail-art:hover { transform:none; box-shadow:none; }
+.product-detail-page-body .product-gallery { min-width:0; }
+.product-detail-page-body .product-gallery-stage {
+  min-height:clamp(290px,31vw,560px);
+  max-height:620px;
+  aspect-ratio:auto;
+  border:1px solid #6783a155;
+  border-radius:8px;
+  background:radial-gradient(ellipse at 50% 36%,#45678666,#21385033 70%);
+  touch-action:pan-y;
+}
+.product-detail-page-body .product-gallery-main-image {
+  max-height:clamp(260px,32vw,550px);
+  mix-blend-mode:normal;
+  filter:drop-shadow(0 20px 20px #07162575);
+}
+.product-detail-page-body .detail-art .photo-unavailable { color:#c4d4e8; }
+.product-detail-page-body .product-gallery-thumbnail { background:#e9f0f8; border-color:#768ca5; }
+.gallery-mobile-status { display:none; }
+.product-detail-page-body .detail-copy { padding:clamp(24px,3.2vw,58px); align-self:center; }
+.product-detail-page-body .detail-copy h1 {
+  margin:15px 0;
+  color:#f6f9ff;
+  font-size:clamp(2rem,3.4vw,4rem);
+  line-height:1.06;
+  letter-spacing:-.055em;
+  overflow-wrap:anywhere;
+}
+.product-detail-page-body .detail-model,
+.product-detail-page-body .detail-description,
+.product-detail-page-body .detail-enquiry-note,
+.product-detail-page-body .detail-subcategory { color:#c5d3e5; }
+.product-detail-page-body .detail-model strong { color:#fff; overflow-wrap:anywhere; }
+.product-detail-page-body .detail-model span { color:#b5c7de; }
+.product-detail-page-body .detail-copy .badge { background:#28486a; color:#c5ddff; border-color:#476787; }
+.product-detail-page-body .detail-source-links a { color:#a5caff; }
+.product-detail-page-body .detail-copy .detail-enquiry-button { background:#2869cc; color:#fff; }
+.detail-price { color:#f5f8ff; font-weight:700; }
+.detail-back-link { display:inline-block; margin:12px 0 0 12px; color:#b8d5ff; }
+.product-detail-page-body .detail-product-nav {
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:12px;
+  margin:18px 0 28px;
+}
+.detail-product-nav a {
+  display:grid;
+  gap:4px;
+  padding:13px 16px;
+  border:1px solid #405570;
+  border-radius:7px;
+  color:#bad1ed;
+  background:#192d45;
+  text-decoration:none;
+  font-size:.85rem;
+}
+.detail-product-nav a:last-child { text-align:right; }
+.detail-product-nav strong { color:#f2f7ff; overflow-wrap:anywhere; }
+.detail-product-nav a:hover { border-color:#87b7f7; }
+.product-detail-page-body .detail-content-grid { align-items:start; }
+.product-detail-page-body .detail-panel {
+  color:#17283d;
+  background:#f4f7fb;
+  border:1px solid #aebfd3;
+  border-radius:10px;
+}
+.product-detail-page-body .detail-related .detail-section-heading h2 { color:#edf4ff; }
+.product-detail-page-body .detail-related .eyebrow { color:#9fc6ff; }
+.product-detail-page-body .related-product-card { background:#f4f7fb; color:#17283d; }
+.product-detail-page-body .product-gallery-dialog { color:#17283d; }
+.gallery-zoom-toggle {
+  position:absolute;
+  z-index:2;
+  top:12px;
+  right:64px;
+  min-height:40px;
+  padding:0 12px;
+  border:1px solid #b7c7d9;
+  border-radius:6px;
+  background:#fff;
+  color:#20334b;
+  cursor:pointer;
+}
+.product-detail-page-body .product-gallery-dialog-panel {
+  background:radial-gradient(ellipse at center,#294765,#09182c 80%);
+  border-color:#496783;
+  padding:60px 10px 14px;
+  min-height:0;
+}
+.product-detail-page-body .product-gallery-dialog-count { color:#dcf0ff; }
+.product-detail-page-body .product-gallery-dialog-stage {
+  touch-action:pan-y;
+  overflow:auto;
+  height:min(70dvh,700px);
+  grid-template-columns:44px minmax(0,1fr) 44px;
+  grid-template-rows:minmax(0,1fr);
+  gap:4px;
+}
+.product-detail-page-body .product-gallery-dialog-image { height:100%; min-height:0; }
+.product-detail-page-body .product-gallery-dialog :is(.product-gallery-nav,.product-gallery-close,.gallery-zoom-toggle) {
+  min-height:44px;
+  min-width:44px;
+  background:#142d49;
+  color:#fff;
+  border-color:#6689ab;
+}
+.product-detail-page-body .product-gallery-dialog :is(button:hover,button[aria-pressed="true"]) { background:#165fc5; }
+.product-detail-page-body .product-gallery-dialog-stage.is-zoomed { display:block; touch-action:auto; }
+.product-gallery-dialog-stage.is-zoomed .product-gallery-nav { display:none; }
+.product-detail-page-body .product-gallery-dialog-stage.is-zoomed img { width:160%; height:160%; max-width:none; max-height:none; }
+.detail-model-viewer { position:relative; min-height:clamp(290px,32vw,560px); }
+.detail-model-viewer canvas { display:block; width:100%; height:clamp(250px,28vw,500px); touch-action:none; cursor:grab; }
+.model-viewer-controls { display:flex; flex-wrap:wrap; gap:8px; }
+.model-viewer-controls button, .model-return {
+  min-height:40px;
+  padding:0 12px;
+  border:1px solid #7893b0;
+  border-radius:6px;
+  background:#213b57;
+  color:#fff;
+  cursor:pointer;
+}
+.model-viewer-credit { color:#bfd0e5; font-size:.75rem; }
+.product-detail-page-body [hidden] { display:none !important; }
+@media (max-width:850px) {
+  .product-detail-page-body .detail-layout { grid-template-columns:1fr; }
+  .product-detail-page-body .detail-art { min-height:340px; border-right:0; border-bottom:1px solid #3c526c; }
+  .product-detail-page-body .product-gallery-stage { min-height:300px; }
+  .product-detail-page-body .detail-copy { padding:24px; }
+  .product-detail-page-body .detail-copy h1 { font-size:clamp(1.9rem,5.5vw,3rem); }
+  .product-detail-page-body .detail-content-grid { grid-template-columns:minmax(0,1fr); }
+  .product-detail-page-body .detail-specifications { grid-column:auto; grid-row:auto; }
+}
+@media (max-width:600px) {
+  .product-detail-page-body .product-detail-section > .container { width:calc(100% - 32px); }
+  .product-detail-page-body .detail-art { min-height:300px; padding:12px; }
+  .product-detail-page-body .product-gallery-stage { min-height:265px; }
+  .product-detail-page-body .product-gallery-open { padding:14px; }
+  .product-detail-page-body .detail-copy { padding:20px; }
+  .product-detail-page-body .product-gallery-thumbnails { display:none; }
+  .product-detail-page-body .gallery-mobile-status {
+    display:block;
+    margin:8px 0 0;
+    color:#c1d3e8;
+    font-size:.8rem;
+    text-align:center;
+  }
+  .detail-product-nav a { padding:10px; font-size:.75rem; }
+  .product-detail-page-body .spec-table { min-width:0; }
+  .product-detail-page-body .spec-table thead { position:absolute; clip-path:inset(50%); width:1px; overflow:hidden; }
+  .product-detail-page-body .spec-table tbody tr { display:grid; padding:14px; }
+  .product-detail-page-body .spec-table tbody tr + tr { border-top:1px solid var(--color-border); }
+  .product-detail-page-body .spec-table tbody :is(td,th) { min-width:0; border:none; padding:2px 0; overflow-wrap:anywhere; }
+}
+@media (prefers-reduced-motion:no-preference) {
+  .product-detail-page-body .detail-layout { animation:detail-enter .42s ease both; }
+  @keyframes detail-enter { from { opacity:.7; transform:translateY(8px); } to { opacity:1; transform:none; } }
+  .product-detail-page-body .product-gallery-stage { animation:photo-stage-enter .48s ease-out; }
+  .product-detail-page-body .is-leaving .product-gallery-stage { animation:photo-stage-exit .18s ease-in both; }
+  @keyframes photo-stage-enter {
+    from { opacity:.7; transform:perspective(1000px) translateZ(-28px) rotateY(-4deg); }
+    to { opacity:1; transform:none; }
+  }
+  @keyframes photo-stage-exit {
+    to { opacity:.45; transform:perspective(1000px) translateZ(-28px) rotateY(calc(var(--travel,1) * 5deg)); }
+  }
+}

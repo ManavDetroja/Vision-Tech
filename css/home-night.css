@@ -1,0 +1,64 @@
+/* The camera looks across the glass facade. WebGL and the poster share the same environment. */
+body[data-page=home] .immersive-hero .hero-environment { background-image:url(../assets/images/hero/blue-hour.webp); }
+body[data-page=home] .immersive-hero .hero-shade {
+  background:linear-gradient(90deg,#020d1cf7,#051529bb 38%,#06111f20 77%),linear-gradient(0deg,#071525,transparent 44%,#04102455);
+}
+.immersive-hero h1 span { color:#91caff; }
+.cinema-actions a,.contact-story .story-wrap>a { border-radius:10px; }
+.cinema-actions .cinema-primary,.contact-story .story-wrap>a,.showroom .showroom-actions a:first-child {
+  color:white; background:linear-gradient(#1973ed,#0d54ba); border:1px solid #4899fb;
+}
+.cinema-primary:hover,.contact-story .story-wrap>a:hover,.showroom .showroom-actions a:hover { background:#144a9b; }
+.cinema-actions .cinema-secondary { background:#081729bb; }
+.cinema-model-controls button { min-height:44px; }
+.home-story .story-heading { letter-spacing:-.05em; }
+.home-story .space-image { border-radius:15px; }
+body[data-page=home] .equipment-story { background:linear-gradient(145deg,#122c4b,#09192c); }
+body[data-page=home] .showroom { --studio-muted:#b7cde3; }
+body[data-page=home] .showroom :is(.showroom-main,.showroom-info) { background:#07182a; color:var(--ink); border-color:#2a4363; }
+.showroom .showroom-main { border-radius:18px; }
+body[data-page=home] .showroom .showroom-stage { background:radial-gradient(ellipse at 50% 41%,#40638b,#1c3a5d 50%,#0c223e 82%); }
+.showroom .showroom-stage::before { background:linear-gradient(0deg,#06172c99,#8acdff0a); }
+.showroom .showroom-stage::after { background:radial-gradient(ellipse,#0009,transparent 70%); }
+.showroom :is(.studio-image,.rail-thumbnail) { mix-blend-mode:normal; }
+body[data-page=home] .equipment-story .showroom .showroom-info .showroom-overline,
+.showroom :is(.stage-label,.stage-gesture,.photo-controls,.showroom-price,.showroom-actions a,.showroom-rail small,.rail-number) { color:#c4dcfa; }
+body[data-page=home] .equipment-story .showroom .showroom-rail button,
+.showroom :is(.stage-inspect,.photo-controls button,.showroom-step button,.showroom-dialog,.showroom-dialog button) {
+  background:#071b31e8; color:#eff6ff; border-color:#3c5a7d; border-radius:10px;
+}
+body[data-page=home] .equipment-story .showroom .showroom-rail button[aria-pressed=true] {
+  border-color:#84bfff; background:#194377; box-shadow:inset 0 0 0 1px #84bfff;
+}
+.showroom .showroom-actions a { border-radius:9px; border-color:#526c89; }
+.showroom button:hover { border-color:#98caff; }
+.service-story .story-intro::after {
+  content:""; display:block; margin-top:26px; aspect-ratio:2; background:url(../assets/images/services/installation-small.webp) center 32%/cover;
+  border-radius:15px;
+}
+.home-story .service-story { align-items:start; }
+.home-story .solution-row a { display:grid; place-items:center; min-height:44px; min-width:44px; }
+.home-story .solution-row:hover h3 { color:var(--ice); }
+.home-story .category-story { border-top:1px solid var(--line); }
+.home-story .contact-story { background:linear-gradient(90deg,#051528f5,#081e3977),url(../assets/images/hero/blue-hour.webp) center 55%/cover; }
+@media(max-width:1000px) {
+  body[data-page=home] .immersive-hero .hero-environment { background-image:url(../assets/images/hero/blue-hour-small.webp); }
+  body[data-page=home] .immersive-hero .hero-shade { background:linear-gradient(180deg,#061327fa,#07172cd6 33%,#08172c44 70%,#0b1828); }
+}
+@media(max-width:680px) {
+  .cinema-actions a { flex:auto; }
+  .home-story .service-story { grid-template-columns:1fr; }
+  .home-story .contact-story { background-image:linear-gradient(90deg,#051528f5,#081e3977),url(../assets/images/hero/blue-hour-small.webp); }
+}
+
+.showroom-info[aria-busy=true] { visibility:hidden; }
+.showroom .showroom-art:not(.scene-rendering) canvas { visibility:hidden; }
+@media(min-width:1001px) { .cinema-model:not(.is-ready)::before { inset:10% 16% 20% 22%; } }
+@media(max-width:1000px) { .cinema-model:not(.is-ready)::before { inset:5% 11% 24%; } }
+@media(max-width:430px) {
+  .showroom .showroom-info h2 { font-size:1.45rem; }
+  .showroom .showroom-info .showroom-description { font-size:.91rem; line-height:1.5; }
+  .showroom .showroom-info { padding:20px; }
+  .showroom .showroom-actions { width:100%; }
+  .showroom .showroom-actions a { justify-content:center; flex:auto; }
+}

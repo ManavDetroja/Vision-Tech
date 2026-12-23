@@ -7,7 +7,7 @@
       name="description"
       content="Explore CCTV cameras, security products, professional installation, servicing and maintenance from VisionTech Solutions™."
     >
-    <meta name="theme-color" content="#155EEF">
+    <meta name="theme-color" content="#071321">
     <meta property="og:title" content="VisionTech Solutions™ | CCTV Cameras &amp; Security Solutions">
     <meta
       property="og:description"
@@ -19,14 +19,22 @@
     <link rel="icon" type="image/png" sizes="32x32" href="assets/images/logo/favicon-32x32.png">
     <link rel="icon" type="image/png" sizes="16x16" href="assets/images/logo/favicon-16x16.png">
     <link rel="apple-touch-icon" sizes="180x180" href="assets/images/logo/apple-touch-icon.png">
-    <script src="js/theme-bootstrap.js"></script>
     <link rel="stylesheet" href="css/main.css">
     <link rel="stylesheet" href="css/components.css">
-    <link rel="stylesheet" href="css/home.css">
-    <link rel="stylesheet" href="css/animations.css">
     <link rel="stylesheet" href="css/responsive.css">
-    <link rel="stylesheet" href="css/glass-redesign.css">
+    <link rel="stylesheet" href="css/vision-system.css">
+    <link rel="stylesheet" href="css/cinematic-home.css">
+    <link rel="stylesheet" href="css/showroom.css">
+    <script type="importmap">
+      {"imports":{"three":"./js/vendor/three/three.module.js"}}
+    </script>
     <script type="module" src="js/app.js"></script>
+    <link rel="stylesheet" href="css/animations.css">
+    <link rel="stylesheet" href="css/public-studio.css">
+    <link rel="stylesheet" href="css/product-studio.css">
+    <script type="module" src="js/features/public-studio.js"></script>
+    <link rel="stylesheet" href="css/midnight.css">
+    <link rel="stylesheet" href="css/home-night.css">
   </head>
   <body data-page="home" data-root=".">
     <a class="skip-link" href="#main-content">Skip to content</a>
@@ -34,54 +42,28 @@
     <header id="site-header"></header>
 
     <main id="main-content" class="site-main" tabindex="-1">
-      <section class="hero" aria-labelledby="hero-title">
-        <div class="container hero-grid">
-          <div class="hero-copy">
-            <div class="hero-brand-introduction">
-              <img class="hero-brand-logo" src="assets/images/logo/visiontech-vt-logo.png" width="1260" height="983" alt="">
-              <div class="hero-brand-identity">
-                <p class="hero-brand-name">VisionTech Solutions™</p>
-                <p class="hero-brand-tagline">SMART SECURITY. TRUSTED SOLUTIONS.</p>
-              </div>
-            </div>
-            <h1 id="hero-title">Smart CCTV Solutions for <span>Safer Spaces</span></h1>
-            <p class="hero-lead">
-              Explore dependable CCTV cameras, professional installation and reliable
-              security system maintenance for homes, businesses and commercial spaces.
-            </p>
-            <div class="hero-actions">
-              <a class="button button-primary" href="products.html">
-                Explore Products <span aria-hidden="true">→</span>
-              </a>
-              <a class="button button-secondary" href="services.html">
-                Discover Our Services
-              </a>
-            </div>
-          </div>
-
-          <div class="logo-stage" data-logo-stage>
-            <div class="logo-halo" aria-hidden="true"></div>
-            <div class="logo-base" aria-hidden="true"></div>
-            <div class="logo-perspective">
-              <div class="logo-sculpture">
-                <span class="logo-side" aria-hidden="true"></span>
-                <span class="logo-side" aria-hidden="true"></span>
-                <span class="logo-side" aria-hidden="true"></span>
-                <span class="logo-side" aria-hidden="true"></span>
-                <span class="logo-side" aria-hidden="true"></span>
-                <img class="logo-face" src="assets/images/logo/visiontech-vt-logo.png" width="1260" height="983"
-                     alt="VisionTech VT emblem with a camera lens" fetchpriority="high">
-                <span class="logo-reflection" aria-hidden="true"></span>
-              </div>
-            </div>
-            <button class="logo-motion-control" type="button" hidden aria-label="Pause logo animation">
-              <svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true" fill="currentColor">
-                <path class="pause-icon" d="M5 3h3v14H5zM12 3h3v14h-3z"/>
-                <path class="play-icon" d="M6 3v14l11-7z"/>
-              </svg>
-            </button>
+      <section class="immersive-hero" aria-labelledby="hero-title" data-cinematic-hero>
+        <div class="hero-environment" aria-hidden="true"></div>
+        <div class="hero-shade" aria-hidden="true"></div>
+        <div class="cinema-content">
+          <p class="cinema-kicker"><span aria-hidden="true"></span> CCTV &amp; surveillance systems</p>
+          <h1 id="hero-title">Security<br><span>in focus.</span></h1>
+          <p class="cinema-lead">Multi-brand cameras, installation and ongoing support for homes and businesses.</p>
+          <div class="cinema-actions">
+            <a class="cinema-primary" href="products.html">Explore products <span aria-hidden="true">↗</span></a>
+            <a class="cinema-secondary" href="contact.html">Plan my system <span aria-hidden="true">→</span></a>
           </div>
         </div>
+        <div class="cinema-model" data-cinema-model>
+          <canvas aria-label="Interactive 3D CCTV camera model"></canvas>
+          <div class="cinema-model-controls" hidden>
+            <span>3D view · Drag to rotate</span>
+            <button type="button" data-model-rotate aria-label="Rotate camera">Rotate ↻</button>
+            <button type="button" data-model-reset aria-label="Reset camera view">Reset</button>
+          </div>
+        </div>
+        <a class="cinema-scroll" href="#solutions"><span aria-hidden="true">↓</span> Explore solutions</a>
+        <p class="cinema-scene-credit">Camera by <a href="https://polyhaven.com/a/security_camera_01">Poly Haven</a></p>
       </section>
 
       <div id="home-sections"></div>

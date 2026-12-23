@@ -1,317 +1,119 @@
 import { categories } from '../data/categories.js';
-import { bindProductImageFallbacks, productImageMarkup } from '../components/product-image.js';
+import { createProductShowroom } from './product-showroom.js';
 
-const iconPaths = {
-  camera: '<path d="M4 9h3l2-3h6l2 3h3a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2Z"/><circle cx="12" cy="14" r="3.5"/>',
-  tools: '<path d="m14.7 6.3 3-3a4 4 0 0 1-5 5l-7.4 7.4a2.1 2.1 0 1 1-3-3l7.4-7.4a4 4 0 0 1 5-5l-3 3Z"/><path d="m14 14 5.5 5.5"/>',
-  wrench: '<path d="M14.7 6.3a4.5 4.5 0 0 0-5.8 5.8L3 18a2.1 2.1 0 1 0 3 3l5.9-5.9a4.5 4.5 0 0 0 5.8-5.8l-2.9 2.9-3-3 2.9-2.9Z"/>',
-  support: '<path d="M4 13a8 8 0 0 1 16 0"/><path d="M4 13v4a2 2 0 0 0 2 2h1v-6H6a2 2 0 0 0-2 2Zm16 0v4a2 2 0 0 1-2 2h-1v-6h1a2 2 0 0 1 2 2Z"/><path d="M17 20c0 1-2 2-5 2"/>',
-  network: '<circle cx="12" cy="12" r="3"/><path d="M3.5 8.5a12 12 0 0 1 17 0M2 5a15 15 0 0 1 20 0M3.5 15.5a12 12 0 0 0 17 0"/>',
-  wifi: '<path d="M3 9a14 14 0 0 1 18 0M6 12a9.5 9.5 0 0 1 12 0M9 15a5 5 0 0 1 6 0"/><circle cx="12" cy="19" r="1"/>',
-  signal: '<path d="M5 20h2M9 16h2M13 12h2M17 8h2"/><path d="M3 21V19m4 2v-6m4 6V11m4 10V7m4 14V3"/>',
-  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4M2 12h2m16 0h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
-  server: '<rect x="3" y="4" width="18" height="6" rx="1"/><rect x="3" y="14" width="18" height="6" rx="1"/><path d="M7 7h.01M7 17h.01"/>',
-  switch: '<path d="M4 7h16v10H4z"/><path d="M8 11h.01M12 11h.01M16 11h.01M8 15h8"/>'
-};
-
+const spaces = [
+  ['Homes','Entry points, shared areas and outdoor approaches can be planned around the way your household uses the property.'],
+  ['Offices','Discuss coverage for entrances, reception areas and shared workplace spaces.'],
+  ['Shops','Plan camera placement around entrances, sales floors and stock areas.'],
+  ['Commercial sites','Bring cameras, recording systems and ongoing service together for your site requirements.']
+];
+const settingImages = [
+  ['space-home.jpg','Residential exterior','vcmxnajg1','https://commons.wikimedia.org/wiki/File:Elegant-home-dusk_(Creative_Commons)_-_53790546182.jpg','https://creativecommons.org/licenses/by/2.0/','CC BY 2.0'],
+  ['space-office.jpg','Office lobby','Canmenwalker','https://commons.wikimedia.org/wiki/File:CIBC_Square_Office_Lobby_view_2022.jpg','https://creativecommons.org/licenses/by/4.0/','CC BY 4.0'],
+  ['space-shop.jpg','Shopping centre','Deshna Subramanian','https://commons.wikimedia.org/wiki/File:Interior_of_Modern_shopping_Mall.jpg','https://creativecommons.org/licenses/by/4.0/','CC BY 4.0'],
+  ['security-entrance-1080.webp','Commercial entrance','','','','']
+];
 const services = [
-  {
-    icon: 'camera',
-    title: 'CCTV Camera Sales',
-    description: 'Explore security camera solutions for different monitoring requirements.'
-  },
-  {
-    icon: 'tools',
-    title: 'Professional Installation',
-    description: 'Installation support for residential and commercial security systems.'
-  },
-  {
-    icon: 'wrench',
-    title: 'CCTV Servicing',
-    description: 'Assistance with CCTV system inspection and servicing.'
-  },
-  {
-    icon: 'support',
-    title: 'Maintenance & Support',
-    description: 'Ongoing assistance to help maintain reliable security systems.'
-  }
+  ['01','Sales & supply','Explore CCTV cameras, DVR and NVR systems, and supporting equipment.','products.html'],
+  ['02','Installation & upgrades','Discuss installation and system upgrades for your site.','services.html#cctv-installation'],
+  ['03','Service & technical support','Arrange maintenance, repair and troubleshooting for your CCTV system.','services.html#cctv-maintenance']
 ];
-
-const benefits = [
-  {
-    title: 'Quality security products',
-    description: 'A focused selection of CCTV and security solutions for varied needs.'
-  },
-  {
-    title: 'Competitive pricing',
-    description: 'Straightforward options designed to suit your security requirements.'
-  },
-  {
-    title: 'Professional installation',
-    description: 'Practical installation support for homes, businesses and commercial spaces.'
-  },
-  {
-    title: 'Servicing and maintenance',
-    description: 'Discuss support options for your CCTV system and site requirements.'
-  },
-  {
-    title: 'Ongoing customer support',
-    description: 'Continued assistance to help keep your system working reliably.'
-  }
-];
-
-function createIcon(iconName) {
-  return `
-    <svg
-      class="feature-icon"
-      viewBox="0 0 24 24"
-      aria-hidden="true"
-      fill="none"
-      stroke="currentColor"
-      stroke-width="1.7"
-      stroke-linecap="round"
-      stroke-linejoin="round"
-    >
-      ${iconPaths[iconName]}
-    </svg>`;
-}
-
-function createServiceCard(service) {
-  return `
-    <article class="service-card card" data-reveal>
-      ${createIcon(service.icon)}
-      <h3>${service.title}</h3>
-      <p>${service.description}</p>
-      <a href="services.html" aria-label="Learn about ${service.title}">
-        Learn more <span aria-hidden="true">→</span>
-      </a>
-    </article>`;
-}
-
-function createCategoryCard(category) {
-  return `
-    <a
-      class="category-card card"
-      data-reveal
-      href="products.html?category=${category.id}"
-    >
-      <span class="category-icon">
-        ${createIcon(category.icon)}
-      </span>
-      <h3>${category.name}</h3>
-      <p>${category.description}</p>
-      <span class="category-link">
-        Explore category <span aria-hidden="true">→</span>
-      </span>
-    </a>`;
-}
-
-function createBenefitItem(benefit) {
-  return `
-    <li>
-      <span class="benefit-check" aria-hidden="true">✓</span>
-      <div>
-        <h3>${benefit.title}</h3>
-        <p>${benefit.description}</p>
-      </div>
-    </li>`;
-}
-
-// CSS owns the animation. JavaScript only responds to visibility and user preferences.
-export function initializeHeroMotion(stage) {
-  if (!stage || !window.matchMedia || !window.CSS?.supports('transform-style', 'preserve-3d') ||
-      !window.CSS.supports('mask-image', 'linear-gradient(black, transparent)')) return;
-
-  const button = stage.querySelector('.logo-motion-control');
-  const preference = window.matchMedia('(prefers-reduced-motion: reduce)');
-  let pausedByUser = false;
-  let inView = !('IntersectionObserver' in window);
-
-  function sync() {
-    button.hidden = preference.matches;
-    button.dataset.paused = String(pausedByUser);
-    button.setAttribute('aria-label', pausedByUser ? 'Play logo animation' : 'Pause logo animation');
-    stage.dataset.motion = preference.matches || pausedByUser || document.hidden || !inView ? 'paused' : 'running';
-  }
-
-  button.addEventListener('click', () => {
-    pausedByUser = !pausedByUser;
-    sync();
-  });
-  if (preference.addEventListener) preference.addEventListener('change', sync);
-  else preference.addListener(sync);
-  document.addEventListener('visibilitychange', sync);
-  if ('IntersectionObserver' in window) {
-    const observer = new IntersectionObserver(([entry]) => {
-      inView = entry.isIntersecting;
-      sync();
-    });
-    observer.observe(stage);
-  }
-  sync();
-}
 
 export function renderHomePage(target) {
-  if (!target) {
-    return;
-  }
-
+  if (!target) return;
   target.innerHTML = `
-    <!-- Service overview -->
-    <section class="section services-section" aria-labelledby="services-title">
-      <div class="container">
-        <div class="section-heading" data-reveal>
-          <p class="eyebrow">What we do</p>
-          <h2 id="services-title">Security support for every stage.</h2>
-          <p>
-            From choosing the right CCTV setup through installation, servicing and
-            ongoing support.
-          </p>
-        </div>
-
-        <div class="service-grid">
-          ${services.map(createServiceCard).join('')}
-        </div>
-      </div>
-    </section>
-
-    <!-- Product category preview -->
-    <section class="section categories-section" aria-labelledby="categories-title">
-      <div class="container">
-        <div class="section-split" data-reveal>
-          <div class="section-heading">
-            <p class="eyebrow">Explore equipment</p>
-            <h2 id="categories-title">Find the right security foundation.</h2>
+    <div class="home-story">
+      <section class="space-story story-section" id="solutions" aria-labelledby="spaces-title">
+        <div class="story-wrap">
+          <div class="space-heading" data-reveal><div><p class="story-label">01 / Security solutions</p>
+            <h2 class="story-heading" id="spaces-title">Every space has a different view.</h2></div>
+            <p>Start with the spaces you want to cover. We can help plan equipment, installation and ongoing support.</p>
           </div>
-
-          <a class="text-link" href="products.html">
-            Explore all products <span aria-hidden="true">→</span>
-          </a>
-        </div>
-
-        <div class="category-grid">
-          ${categories.map(createCategoryCard).join('')}
-        </div>
-      </div>
-    </section>
-
-    <!-- Featured items are populated only from records explicitly marked featured. -->
-    <section class="section featured-products-section" aria-labelledby="featured-products-title">
-      <div class="container">
-        <div class="section-split" data-reveal>
-          <div class="section-heading">
-            <p class="eyebrow">Product catalogue</p>
-            <h2 id="featured-products-title">Featured products</h2>
-            <p>Selected from the published catalogue.</p>
-          </div>
-          <a class="text-link" href="products.html">Browse all products <span aria-hidden="true">→</span></a>
-        </div>
-        <div id="featured-products" class="featured-product-grid" aria-live="polite">
-          <p class="loading-state">Loading published product selections…</p>
-        </div>
-      </div>
-    </section>
-
-    <!-- Benefits -->
-    <section class="section benefits-section" aria-labelledby="benefits-title">
-      <div class="container benefits-layout">
-        <div class="benefits-visual" data-reveal aria-hidden="true">
-          <div class="security-frame">
-            <span></span>
-            <span></span>
-            <span></span>
-            <span></span>
-            <div class="shield-mark">✓</div>
+          <div class="space-spread" data-reveal>
+            <figure class="space-image"><img src="assets/images/hero/space-home.jpg" alt="Residential exterior" loading="lazy" decoding="async"><figcaption></figcaption></figure>
+            <div class="space-selector"><p class="story-label">Explore by setting</p>
+              <div class="space-tabs" role="group" aria-label="Choose a setting">${spaces.map(([name],i) => `<button type="button" data-space="${i}" aria-pressed="${i===0}">${name}<span aria-hidden="true">↗</span></button>`).join('')}</div>
+              <p class="space-description" aria-live="polite"></p>
+              <a class="story-link" href="contact.html">Discuss your requirements →</a>
+            </div>
           </div>
         </div>
-
-        <div class="benefits-copy" data-reveal>
-          <p class="eyebrow">Why VisionTech Solutions™</p>
-          <h2 id="benefits-title">Confidence starts with the right support.</h2>
-          <p>
-            Thoughtful products and practical service help make security decisions clearer.
-          </p>
-
-          <ul class="benefit-list">
-            ${benefits.map(createBenefitItem).join('')}
-          </ul>
+      </section>
+      <section class="story-section equipment-story" aria-labelledby="equipment-title">
+        <div class="story-wrap">
+          <div class="equipment-header" data-reveal><div><p class="story-label">02 / Equipment studio</p><h2 class="story-heading" id="equipment-title">Explore the equipment.</h2></div>
+            <a href="products.html">Browse all products →</a></div>
+          <div id="home-equipment"><p>Loading published equipment…</p></div>
         </div>
-      </div>
-    </section>
-
-    <!-- Business introduction -->
-    <section class="section about-preview" aria-labelledby="about-title">
-      <div class="container about-layout">
-        <div class="about-logo-wrap" data-reveal>
-          <img
-            src="assets/images/logo/visiontech-vt-logo.png"
-            width="1260"
-            height="983"
-            alt="VisionTech Solutions logo"
-          >
-        </div>
-
-        <div class="about-copy" data-reveal>
-          <p class="eyebrow">VisionTech Solutions™</p>
-          <h2 id="about-title">Security Solutions Built Around Your Needs</h2>
-          <p>
-            VisionTech Solutions™ provides CCTV security products and services designed
-            to help homes, businesses and commercial spaces improve their security. Our
-            focus includes CCTV camera sales, professional installation, servicing and
-            maintenance. We aim to offer dependable security solutions at competitive
-            prices, supported by ongoing customer assistance.
-          </p>
-          <a class="button button-secondary" href="about.html">
-            Learn More <span aria-hidden="true">→</span>
-          </a>
-        </div>
-      </div>
-    </section>
-
-    <!-- Final call to action -->
-    <section class="section final-cta" aria-labelledby="cta-title">
-      <div class="container cta-panel" data-reveal>
-        <p class="eyebrow">Start with clarity</p>
-        <h2 id="cta-title">Let’s Make Your Space More Secure</h2>
-        <p>
-          Explore our CCTV solutions and find the right security setup for your requirements.
-        </p>
-        <a class="button button-primary" href="products.html">
-          Browse Products <span aria-hidden="true">→</span>
-        </a>
-      </div>
-    </section>`;
-
-  renderFeaturedProducts(target);
+      </section>
+      <section class="story-section service-story story-wrap" aria-labelledby="services-title">
+        <div class="story-intro" data-reveal><p class="story-label">03 / Our services</p>
+          <h2 class="story-heading" id="services-title">From supply to ongoing service.</h2>
+          <p>Multi-brand CCTV and surveillance solutions, with support across the life of your system.</p>
+          <a class="story-link" href="services.html">Explore our services →</a></div>
+        <div class="solution-list" data-reveal>${services.map(([num,name,description,href]) => `
+          <article class="solution-row"><span class="row-number">${num}</span><div><h3>${name}</h3><p>${description}</p></div><a href="${href}" aria-label="Explore ${name}">↗</a></article>`).join('')}</div>
+      </section>
+      <section class="story-section category-story story-wrap" aria-labelledby="category-title">
+        <div data-reveal><p class="story-label">04 / Equipment categories</p><h2 class="story-heading" id="category-title">Browse by category.</h2></div>
+        <nav class="category-lines" aria-label="Product categories" data-reveal>${categories.map(c => `<a href="products.html?category=${c.id}">${c.name} <span aria-hidden="true">↗</span></a>`).join('')}</nav>
+      </section>
+      <section class="story-section contact-story" aria-labelledby="contact-story-title"><div class="story-wrap" data-reveal>
+        <div><p class="story-label">05 / VisionTech Solutions™</p><h2 class="story-heading" id="contact-story-title">Plan your system.</h2>
+          <p>Talk to us about equipment, installation or ongoing support.</p><a class="story-link" href="about.html">About VisionTech Solutions™ →</a></div>
+        <a href="contact.html">Make an enquiry →</a>
+      </div></section>
+    </div>`;
+  const description = target.querySelector('.space-description');
+  const figure = target.querySelector('.space-image');
+  const caption = figure.querySelector('figcaption');
+  let imageRevision = 0;
+  function selectSpace(i) {
+    description.textContent = spaces[i][1];
+    target.querySelectorAll('[data-space]').forEach(button => button.setAttribute('aria-pressed',String(Number(button.dataset.space)===i)));
+    const [file,label,author,source,license,licenseLabel] = settingImages[i];
+    const version = ++imageRevision;
+    const credit = () => {
+      caption.innerHTML = author ? `${label} · <a href="${source}">${author}</a> · <a href="${license}">${licenseLabel}</a>` : label;
+    };
+    const current = figure.querySelector('img');
+    const src = `assets/images/hero/${file}`;
+    if (current.getAttribute('src') === src) { credit(); return; }
+    const image = new Image();
+    image.alt = label;
+    image.onload = () => {
+      if (version !== imageRevision) return;
+      current.replaceWith(image);
+      credit();
+      if (!matchMedia('(prefers-reduced-motion: reduce)').matches && image.animate) image.animate([{opacity:.35,transform:'scale(1.025)'},{opacity:1,transform:'scale(1)'}],{duration:420,easing:'ease-out'});
+    };
+    image.src = src;
+  }
+  target.querySelectorAll('[data-space]').forEach(button => button.addEventListener('click',() => selectSpace(Number(button.dataset.space))));
+  selectSpace(0);
+  const equipment = target.querySelector('#home-equipment');
+  if ('IntersectionObserver' in window) {
+    const observer = new IntersectionObserver(([entry]) => {
+      if (!entry.isIntersecting) return;
+      observer.disconnect();
+      loadEquipment(equipment);
+    }, {rootMargin:'500px'});
+    observer.observe(equipment);
+  } else loadEquipment(equipment);
 }
 
-async function renderFeaturedProducts(root) {
-  const target = root.querySelector('#featured-products');
-  if (!target) return;
+async function loadEquipment(target) {
   try {
     const { products, catalogueUnavailable } = await import('../data/products.js');
-    if (catalogueUnavailable) throw new Error('Catalogue unavailable');
-    const featured = products.filter((product) => product.featured === true).slice(0, 4);
-    if (!featured.length) {
-      target.innerHTML = '<div class="empty-state"><strong>No products are marked as featured yet.</strong><p>Explore the full catalogue to see the available models.</p><a class="button button-secondary" href="products.html">Explore products</a></div>';
-      return;
+    if (catalogueUnavailable || !products.length) throw Error('Catalogue unavailable');
+    const featured = products.filter(p => p.featured === true);
+    const seen = new Set(), diverse = [];
+    for (const product of products) {
+      if (!seen.has(product.categoryId)) { seen.add(product.categoryId); diverse.push(product); }
     }
-    target.innerHTML = featured.map((product) => {
-      const model = escapeHtml(product.model || '');
-      const category = categories.find((item) => item.id === product.categoryId)?.name || 'Security products';
-      const detail = `product-details.html?model=${encodeURIComponent(model)}`;
-      const description = escapeHtml(product.shortDescription || product.description || 'Product details available on request.');
-      return `<article class="featured-product-card card">
-        <a class="featured-product-art" href="${detail}" aria-label="View details for ${model}">${productImageMarkup(product, { className: 'featured-product-image-frame' })}</a>
-        <div class="featured-product-copy"><p class="product-category">${escapeHtml(category)}</p><h3>${escapeHtml(product.officialName || product.name || model)}</h3><p class="featured-product-model">Model: ${model}</p><p class="featured-product-description">${description}</p><p class="featured-product-price">${escapeHtml(product.priceLabel || 'Contact for Price')}</p><div class="featured-product-actions"><a class="button button-primary" href="${detail}">View Details</a><a class="button button-secondary" href="contact.html?type=product&amp;model=${encodeURIComponent(model)}">Enquire</a></div></div>
-      </article>`;
-    }).join('');
-    bindProductImageFallbacks(target);
+    const selection = (featured.length ? featured : [...diverse,...products.filter(p => !diverse.includes(p))]).slice(0,4);
+    createProductShowroom(target,{compact:true}).setProducts(selection);
   } catch {
-    target.innerHTML = '<div class="empty-state"><strong>Featured products are temporarily unavailable.</strong><p>Open the catalogue to retry browsing published models.</p><a class="button button-secondary" href="products.html">Explore products</a></div>';
+    target.innerHTML = '<p>Equipment highlights are temporarily unavailable. <a href="products.html">Browse the catalogue →</a></p>';
   }
-}
-
-function escapeHtml(value = '') {
-  return String(value).replace(/[&<>"']/g, (character) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character]);
 }

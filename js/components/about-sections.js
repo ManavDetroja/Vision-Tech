@@ -6,16 +6,11 @@ function escapeHtml(value = '') {
 
 export function renderBusinessArea(area) {
   return `
-    <article class="about-area-card" data-reveal>
-      <span class="about-area-number">${escapeHtml(area.number)}</span>
-      <div class="about-area-copy">
-        <h3>${escapeHtml(area.title)}</h3>
-        <p>${escapeHtml(area.description)}</p>
-      </div>
-      <a href="${escapeHtml(area.href)}" aria-label="${escapeHtml(area.linkLabel)}: ${escapeHtml(area.title)}">
-        ${escapeHtml(area.linkLabel)} <span aria-hidden="true">→</span>
-      </a>
-    </article>`;
+    <details class="about-area-card"${area.number==='01' ? ' open' : ''} name="business-area">
+      <summary><span class="about-area-number">${escapeHtml(area.number)}</span>${escapeHtml(area.title)}</summary>
+      <p>${escapeHtml(area.description)}</p>
+      <a href="${escapeHtml(area.href)}">${escapeHtml(area.linkLabel)} <span aria-hidden="true">↗</span></a>
+    </details>`;
 }
 
 export function renderApproachStep(step) {

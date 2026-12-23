@@ -1,0 +1,100 @@
+/* A full-width studio within the public pages. */
+body[data-page="home"] .equipment-story {
+  background:#14263b;
+  color:#f0f5fb;
+  border-top:1px solid #30455d;
+  padding-block:clamp(48px,5vw,92px);
+}
+body[data-page="home"] .equipment-story .story-wrap,
+body[data-page="products"] .catalogue-section > .container {
+  width:min(calc(100% - clamp(32px,6vw,112px)),1800px);
+  max-width:none;
+  margin-inline:auto;
+}
+body[data-page="home"] .equipment-story .story-label { color:#a7c6ee; }
+body[data-page="home"] .equipment-header { margin-bottom:clamp(20px,2vw,34px); }
+body[data-page="home"] .equipment-header .story-heading { max-width:none; }
+body[data-page="home"] .equipment-header a { color:#bcd8ff; }
+body[data-page="home"] .equipment-story .showroom { color:#eaf2fd; }
+body[data-page="home"] .equipment-story .showroom-overline,
+body[data-page="home"] .equipment-story .showroom-browse-head p[data-position] { color:#b9cce3; }
+body[data-page="products"] .catalogue-section { background:#e9eef4; }
+
+.showroom .showroom-main {
+  grid-template-columns:minmax(0,1.85fr) minmax(320px,.85fr);
+  border-color:#aebfd1;
+  border-radius:10px;
+  box-shadow:0 18px 50px #08192b24;
+  background:#f7f9fc;
+}
+body[data-page="home"] .showroom .showroom-stage,
+body[data-page="products"] .showroom .showroom-stage {
+  min-height:clamp(480px,40vw,720px);
+  background:
+    radial-gradient(ellipse at 49% 35%,#f7faff 0%,#dfe8f2 45%,#bbcbdc 100%);
+  background-size:auto;
+}
+.showroom .showroom-stage::before {
+  content:"";
+  position:absolute;
+  inset:68% 0 0;
+  background:linear-gradient(180deg,#9fb3c719,#8299b32e);
+  pointer-events:none;
+}
+.showroom .showroom-stage::after {
+  inset:auto 12% 8%;
+  height:8%;
+  background:radial-gradient(ellipse,#415a7930,transparent 70%);
+}
+.showroom .showroom-art { inset:46px 3% 62px; perspective:1000px; }
+.studio-webgl { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; }
+.scene-rendering .studio-image { visibility:hidden; }
+.showroom .showroom-info {
+  color:#14243a;
+  padding:clamp(26px,3.1vw,58px);
+  border-left:1px solid #c5d2e0;
+  background:#f7f9fc;
+}
+.showroom .showroom-info h2 { font-size:clamp(1.85rem,2.7vw,3.25rem); }
+.showroom .showroom-info .showroom-overline,
+body[data-page="home"] .equipment-story .showroom-info .showroom-overline { color:#41668e; }
+.showroom .showroom-browse {
+  margin-top:22px;
+  padding:0 2px;
+}
+.showroom .showroom-rail button { flex-basis:clamp(180px,15vw,265px); }
+.showroom .showroom-rail { scrollbar-width:thin; }
+.showroom .stage-gesture { color:#415b76; }
+.showroom .stage-label { color:#304d6b; }
+.showroom .stage-inspect, .showroom .photo-controls button { background:#f7faffeb; }
+.showroom .inspection-image { overflow:auto; touch-action:pan-y; }
+.showroom .inspection-image img { display:block; user-select:none; }
+.showroom .inspection-image.is-zoomed { display:block; }
+.showroom .inspection-image.is-zoomed img { width:160%; height:160%; max-width:none; }
+.showroom .inspection-head [data-zoom][aria-pressed="true"] { background:#d8e7fa; }
+.showroom .inspection-head strong { margin-right:auto; }
+body[data-page="home"] .equipment-story .showroom-rail button { color:#20334b; }
+
+@media (min-width:761px) and (max-width:1050px) {
+  .showroom .showroom-main { grid-template-columns:minmax(0,1.3fr) minmax(275px,.9fr); }
+  body[data-page="home"] .showroom .showroom-stage,
+  body[data-page="products"] .showroom .showroom-stage { min-height:400px; }
+  .showroom .showroom-info { padding:24px; }
+}
+@media (max-width:760px) {
+  body[data-page="home"] .equipment-story { padding-block:42px; }
+  body[data-page="home"] .equipment-story .story-wrap,
+  body[data-page="products"] .catalogue-section > .container { width:calc(100% - 32px); }
+  body[data-page="home"] .showroom .showroom-stage,
+  body[data-page="products"] .showroom .showroom-stage { min-height:clamp(315px,92vw,470px); }
+  .showroom .showroom-main { grid-template-columns:1fr; }
+  .showroom .showroom-info { padding:22px 20px; border-left:0; border-top:1px solid #c5d2e0; }
+  .showroom .showroom-info h2 { font-size:clamp(1.65rem,7vw,2.5rem); }
+  .showroom .showroom-art { inset:38px 3% 55px; }
+  .showroom .showroom-rail button { flex-basis:180px; }
+  .showroom .showroom-browse { margin-top:16px; }
+  .showroom .stage-label, .showroom .stage-gesture { top:14px; }
+}
+@media (prefers-reduced-motion:reduce) {
+  .showroom .showroom-rail { scroll-behavior:auto; }
+}

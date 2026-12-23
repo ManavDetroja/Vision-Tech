@@ -4,6 +4,7 @@ import { snapshot } from '../data/catalogue-mode.js';
 import { bindProductImageFallbacks, unavailablePhotoMarkup, productImageMarkup, displayGalleryPaths, publicProductImagePath } from '../components/product-image.js';
 import { officialSourceUrl, productEnquiryUrl } from '../components/product-content.js';
 import { ENQUIRY_API_URL, PUBLIC_API_BASE_URL } from '../data/contact-config.js';
+import { productModels } from '../data/product-models.js';
 
 const target = document.querySelector('#product-detail');
 const requestedModel = new URLSearchParams(window.location.search).get('model');
@@ -74,7 +75,30 @@ function setProductMetadata(item, name, description) {
   document.head.append(script);
 }
 
-function productGalleryMarkup(item) {
+// The art direction and framing were checked against this model's approved photographs only.
+const studioModel = 'CP-UNC-DA21L3C-Q';
+
+function studioHighlights(item) {
+  const verified = new Set(item.verification?.verifiedFields);
+  const value = (field) => verified.has(field) && item.specificationEvidence?.[field]?.status === 'verified'
+    ? String(item.specifications?.[field] ?? '') : '';
+  const facts = [
+    ['Resolution', verified.has('resolutionMp') && Number.isFinite(item.resolutionMp) && `${item.resolutionMp} MP`,
+      '<rect x="2" y="4" width="20" height="16" rx="3"/><path d="M6 10V8h3m6 0h3v2M6 14v2h3m6 0h3v-2"/>'],
+    ['Lens', value('Lens')?.match(/^[\d.]+\s*mm/i)?.[0],
+      '<circle cx="12" cy="12" r="10"/><path d="m7 3 5 9m-9 1 10-1m-7 8 5-9m6 10-5-9m9-1-10 1m7-8-5 9"/>'],
+    ['IR range', value('IR')?.match(/\d+\s*Mtr\.?/i)?.[0],
+      '<circle cx="12" cy="11" r="1.8"/><path d="M12 13v8M8 7a6 6 0 0 0 0 8m8 0a6 6 0 0 0 0-8M5 4a10 10 0 0 0 0 14m14 0a10 10 0 0 0 0-14"/>'],
+    ['Protection', value('Weatherproof Standard'),
+      '<path d="M12 2 3.5 5.5V11q0 7.2 8.5 11 8.5-3.8 8.5-11V5.5Z"/><path d="m8 12 2.5 2.5L16 9"/>']
+  ].filter(([,fact]) => fact);
+  if (!facts.length) return '';
+  return `<dl class="studio-highlights">${facts.map(([label,fact,icon]) =>
+    `<div><dt><svg viewBox="0 0 24 24" aria-hidden="true">${icon}</svg>${label}</dt><dd>${escapeHtml(fact)}</dd></div>`
+  ).join('')}</dl>`;
+}
+
+function productGalleryMarkup(item, studio) {
   const paths = displayGalleryPaths(item);
   if (!paths.length) return productImageMarkup(item);
 
@@ -89,17 +113,23 @@ function productGalleryMarkup(item) {
 
   return `<div class="product-gallery" data-product-gallery data-model="${model}">
     <div class="product-gallery-stage">
+      ${studio && item.model === studioModel ? `<picture class="studio-set">
+        <source media="(max-width: 600px)" srcset="assets/images/hero/studio/CP-UNC-DA21L3C-Q-mobile.webp">
+        <img src="assets/images/hero/studio/CP-UNC-DA21L3C-Q.webp" width="1254" height="1254" alt="" fetchpriority="high">
+      </picture>` : ''}
       <button class="product-gallery-open" type="button" data-gallery-open aria-label="Open larger product image for ${model}">
         <img class="product-gallery-main-image" src="${escapeHtml(paths[0])}" alt="${model} product image 1 of ${paths.length}" width="400" height="520" decoding="async" fetchpriority="high" data-gallery-main>
       </button>
       <span class="product-gallery-fallback" data-gallery-fallback hidden>${unavailablePhotoMarkup()}</span>
       ${paths.length > 1 ? `<button class="product-gallery-nav is-previous" type="button" data-gallery-previous aria-label="Previous product image">‹</button><button class="product-gallery-nav is-next" type="button" data-gallery-next aria-label="Next product image">›</button>` : ''}
-      <span class="product-gallery-zoom-hint" aria-hidden="true">Open larger image</span>
+      <span class="product-gallery-zoom-hint" aria-hidden="true">${studio ? '<svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6M7 10h6m-3-3v6"/></svg> Zoom' : 'Open larger image'}</span>
     </div>
+    ${paths.length > 1 ? '<p class="gallery-mobile-status" data-mobile-photo-count aria-live="polite"></p>' : ''}
     ${thumbnailMarkup}
     <dialog class="product-gallery-dialog" data-gallery-dialog aria-label="Product image viewer for ${model}">
       <div class="product-gallery-dialog-panel">
         <button class="product-gallery-close" type="button" data-gallery-close aria-label="Close image viewer">×</button>
+          <button class="gallery-zoom-toggle" type="button" data-gallery-zoom aria-pressed="false">Zoom</button>
         <div class="product-gallery-dialog-stage">
           <button class="product-gallery-nav is-previous" type="button" data-dialog-previous aria-label="Previous product image">‹</button>
           <img class="product-gallery-dialog-image" alt="${model} product image 1 of ${paths.length}" width="400" height="520" data-gallery-dialog-image>
@@ -112,6 +142,79 @@ function productGalleryMarkup(item) {
   </div>`;
 }
 
+function bindStudioMotion(root) {
+  const stage = root.querySelector('.product-gallery-stage');
+  const set = stage.querySelector('.studio-set img');
+  const hideSet = () => { set.parentElement.hidden = true; };
+  set?.addEventListener('error', hideSet, { once:true });
+  if (set?.complete && !set.naturalWidth) hideSet();
+  const motion = matchMedia('(prefers-reduced-motion: no-preference)');
+  if (!motion.matches || navigator.connection?.saveData) return;
+  let frame = 0, x = 0;
+  function update() {
+    frame = 0;
+    const bounds = stage.getBoundingClientRect();
+    if (bounds.bottom < 0 || bounds.top > innerHeight) return;
+    const travel = Math.min(1, Math.max(0, -bounds.top / bounds.height));
+    stage.style.setProperty('--track', x.toFixed(2) + 'px');
+    stage.style.setProperty('--dolly', travel.toFixed(3));
+  }
+  function schedule() {
+    if (!frame && motion.matches) frame = requestAnimationFrame(update);
+  }
+  if (matchMedia('(hover:hover) and (pointer:fine)').matches) {
+    stage.addEventListener('pointermove', event => {
+      const rect = stage.getBoundingClientRect();
+      x = (event.clientX - rect.left - rect.width / 2) * .027;
+      schedule();
+    });
+    stage.addEventListener('pointerleave', () => { x = 0; schedule(); });
+  }
+  addEventListener('scroll', schedule, { passive:true });
+  addEventListener('pagehide', event => {
+    if (event.persisted) return;
+    removeEventListener('scroll', schedule);
+    cancelAnimationFrame(frame);
+  });
+}
+
+// Measure the transparent margin on the active photo only. Keep its source,
+// aspect ratio and full-resolution zoom unchanged.
+function frameStudioPhoto(image, stage, multiple) {
+  const side = 128;
+  const sample = document.createElement('canvas');
+  sample.width = sample.height = side;
+  const context = sample.getContext('2d');
+  if (!context || !image.naturalWidth) return;
+  let pixels;
+  try {
+    context.drawImage(image, 0, 0, side, side);
+    pixels = context.getImageData(0, 0, side, side).data;
+  } catch {
+    return; // A cross-origin image can still use the normal contain layout.
+  }
+  let left = side, top = side, right = 0, bottom = 0;
+  for (let i = 0; i < side * side; i++) {
+    if (pixels[4 * i + 3] < 12) continue;
+    const x = i % side, y = Math.floor(i / side);
+    left = Math.min(left, x);
+    right = Math.max(right, x + 1);
+    top = Math.min(top, y);
+    bottom = Math.max(bottom, y + 1);
+  }
+  if (right <= left || bottom <= top) return;
+  const aspect = image.naturalWidth / image.naturalHeight;
+  const height = Math.min(55 / (bottom - top), (multiple ? 65 : 78) / ((right - left) * aspect));
+  const width = height * aspect;
+  const lift = Math.max(0, (48 - (bottom - top) * height) * .36);
+  const pct = value => value.toFixed(3) + '%';
+  stage.style.setProperty('--lift', pct(lift));
+  Object.assign(image.style, {
+    width: pct(width * side), height: pct(height * side),
+    left: pct(50 - width * (left + right) / 2), top: pct(71 - lift - height * bottom)
+  });
+}
+
 function bindProductGallery(root) {
   const gallery = root.querySelector('[data-product-gallery]');
   if (!gallery) return;
@@ -122,6 +225,8 @@ function bindProductGallery(root) {
   const fallback = gallery.querySelector('[data-gallery-fallback]');
   const dialog = gallery.querySelector('[data-gallery-dialog]');
   const count = gallery.querySelector('[data-gallery-count]');
+  const zoom = gallery.querySelector('[data-gallery-zoom]');
+  const dialogStage = gallery.querySelector('.product-gallery-dialog-stage');
   let items = [...gallery.querySelectorAll('[data-gallery-thumbnail]')].map((button) => ({
     button,
     path: button.dataset.galleryPath
@@ -133,11 +238,17 @@ function bindProductGallery(root) {
 
   let currentIndex = 0;
   let requestedPath = items[0]?.path || '';
+  const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+  let photoChanged = false;
 
   function showCurrent(index) {
     if (!items.length) return;
     currentIndex = (index + items.length) % items.length;
     requestedPath = items[currentIndex].path;
+    photoChanged = mainImage.getAttribute('src') !== requestedPath;
+    dialogStage.classList.remove('is-zoomed');
+    zoom.setAttribute('aria-pressed', 'false');
+    zoom.textContent = 'Zoom';
     const alt = `${gallery.dataset.model} product image ${currentIndex + 1} of ${items.length}`;
     if (mainImage.getAttribute('src') !== requestedPath) mainImage.src = requestedPath;
     mainImage.alt = alt;
@@ -152,6 +263,11 @@ function bindProductGallery(root) {
       dialogImage.alt = alt;
     }
     if (count) count.textContent = `Image ${currentIndex + 1} of ${items.length}`;
+    const mobileCount = gallery.querySelector('[data-mobile-photo-count]');
+    if (mobileCount) {
+      const swipe = root.classList.contains('studio-pilot') || items.length < 2 ? '' : ' · Swipe to browse';
+      mobileCount.textContent = `Photo ${currentIndex + 1} of ${items.length}${swipe}`;
+    }
     items.forEach((item, itemIndex) => {
       if (!item.button) return;
       item.button.classList.toggle('is-active', itemIndex === currentIndex);
@@ -173,6 +289,7 @@ function bindProductGallery(root) {
       fallback.hidden = false;
       openButton.hidden = true;
       gallery.querySelector('.product-gallery-zoom-hint').hidden = true;
+      gallery.querySelector('[data-mobile-photo-count]')?.setAttribute('hidden','');
       if (dialog.open) dialog.close();
       gallery.querySelectorAll('[data-gallery-previous], [data-gallery-next], [data-dialog-previous], [data-dialog-next]').forEach((button) => { button.hidden = true; });
       gallery.querySelector('.product-gallery-thumbnails')?.setAttribute('hidden', '');
@@ -182,7 +299,19 @@ function bindProductGallery(root) {
     showCurrent(selected >= 0 ? selected : Math.min(failedIndex, items.length - 1));
   }
 
+  if (root.classList.contains('studio-standard')) {
+    const stage = gallery.querySelector('.product-gallery-stage');
+    const frame = () => frameStudioPhoto(mainImage, stage, items.length > 1);
+    mainImage.addEventListener('load', frame);
+    if (mainImage.complete) frame();
+  }
   mainImage.addEventListener('error', () => removeFailedImage(requestedPath));
+  mainImage.addEventListener('load', () => {
+    if (photoChanged && !reducedMotion.matches && mainImage.animate) {
+      mainImage.animate([{opacity:.65,transform:'scale(.95)'},{opacity:1,transform:'none'}], {duration:260,easing:'ease-out'});
+    }
+    photoChanged = false;
+  });
   dialogImage.addEventListener('error', () => {
     if (!dialog.open) return;
     dialogImage.hidden = true;
@@ -207,6 +336,39 @@ function bindProductGallery(root) {
     showCurrent(currentIndex);
     gallery.querySelector('[data-gallery-close]')?.focus();
   });
+  zoom.addEventListener('click', () => {
+    const active = dialogStage.classList.toggle('is-zoomed');
+    if (active) {
+      dialogStage.scrollLeft = (dialogStage.scrollWidth - dialogStage.clientWidth) / 2;
+      dialogStage.scrollTop = (dialogStage.scrollHeight - dialogStage.clientHeight) / 2;
+    }
+    zoom.setAttribute('aria-pressed', String(active));
+    zoom.textContent = active ? 'Reset zoom' : 'Zoom';
+  });
+  let touch = null, suppressOpen = false;
+  openButton.addEventListener('click', event => {
+    if (suppressOpen) {
+      event.stopImmediatePropagation();
+      suppressOpen = false;
+    }
+  }, {capture:true});
+  for (const surface of [gallery.querySelector('.product-gallery-stage'), dialogStage]) {
+    surface.addEventListener('pointerdown', event => {
+      if (event.pointerType !== 'touch' || surface.classList.contains('is-zoomed')) return;
+      touch = {x:event.clientX, y:event.clientY, id:event.pointerId};
+    });
+    surface.addEventListener('pointerup', event => {
+      if (!touch || touch.id !== event.pointerId) return;
+      const dx = event.clientX - touch.x, dy = event.clientY - touch.y;
+      touch = null;
+      if (Math.abs(dx) > 45 && Math.abs(dx) > Math.abs(dy) * 1.4) {
+        suppressOpen = surface !== dialogStage;
+        if (suppressOpen) setTimeout(() => { suppressOpen = false; }, 350);
+        showCurrent(currentIndex + (dx < 0 ? 1 : -1));
+      }
+    });
+    surface.addEventListener('pointercancel', () => { touch = null; });
+  }
   gallery.querySelector('[data-gallery-close]')?.addEventListener('click', () => {
     if (typeof dialog.close === 'function') dialog.close();
     else dialog.removeAttribute('open');
@@ -257,14 +419,25 @@ function renderProduct(item) {
   const features = (isVerified || item.featureSource) && Array.isArray(item.features) ? item.features.filter(Boolean) : [];
   const name = item.officialName || item.name || `Model ${item.model}`;
   const description = item.description?.trim() || 'A model-specific description is not yet verified for this product.';
-  const gallery = productGalleryMarkup(item);
+  const studio = displayGalleryPaths(item).length > 0;
+  target.classList.toggle('studio-standard', studio && item.model !== studioModel);
+  target.classList.toggle('studio-pilot', studio);
+  const gallery = productGalleryMarkup(item, studio);
 
   const officialPage = officialSourceUrl(item.officialSourceUrls?.productPage);
   const datasheet = officialSourceUrl(item.datasheetSourceUrl);
   const sourceNotes = (item.researchIssues || []).filter((issue) => item.specifications?.[issue.field] === null);
+  const position = products.findIndex(p => p.model === item.model);
+  const previous = products[(position - 1 + products.length) % products.length];
+  const next = products[(position + 1) % products.length];
+  const overview = `
+    <span class="verification-badge${isVerified ? ' is-verified' : ''}">${isVerified ? 'Official sources reviewed' : 'Product details not yet verified'}</span>
+    <p class="detail-description">${escapeHtml(description)}</p>`;
+  const sourceLinks = officialPage ? `<div class="detail-source-links"><a href="${escapeHtml(officialPage)}" target="_blank" rel="noopener noreferrer">Official product page ↗</a>${datasheet ? `<a href="${escapeHtml(datasheet)}" target="_blank" rel="noopener noreferrer">Manufacturer datasheet ↗</a>` : ''}</div>` : '';
   setProductMetadata(item, name, description);
   target.innerHTML = `
     <nav class="breadcrumbs" aria-label="Breadcrumb">
+      ${studio ? '<a class="studio-return" href="products.html">← Catalogue</a>' : ''}
       <a href="index.html">Home</a>
       <span aria-hidden="true">/</span>
       <a href="products.html">Products</a>
@@ -277,7 +450,9 @@ function renderProduct(item) {
     <article class="product-detail-page" aria-labelledby="detail-title">
       <section class="detail-layout">
         <div class="detail-media-column">
-          <div class="product-art detail-art" aria-label="Product image area">${gallery}</div>
+          <div class="product-art detail-art" aria-label="Product image area">
+            <div class="detail-model-viewer" data-model-viewer hidden></div>${gallery}
+          </div>
         </div>
 
         <div class="detail-copy">
@@ -287,15 +462,21 @@ function renderProduct(item) {
           </div>
           <h1 id="detail-title">${escapeHtml(name)}</h1>
           <p class="detail-model"><span>Model number</span><strong>${escapeHtml(item.model)}</strong></p>
-          <span class="verification-badge${isVerified ? ' is-verified' : ''}">${isVerified ? 'Official sources reviewed' : 'Product details not yet verified'}</span>
-          <p class="detail-description">${escapeHtml(description)}</p>
+          ${studio ? studioHighlights(item) : overview}
+          <p class="detail-price">Contact for price</p>
           <a class="button button-primary detail-enquiry-button" href="${escapeHtml(productEnquiryUrl(item))}">
-            Enquire About This Product
+            ${studio ? 'Enquire now <span aria-hidden="true">↗</span>' : 'Enquire About This Product'}
           </a>
+          ${studio ? '<a class="studio-spec-link" href="#specifications-title">Specifications <span aria-hidden="true">↓</span></a>' : '<a class="detail-back-link" href="products.html">← Back to catalogue</a>'}
           <p class="detail-enquiry-note">${ENQUIRY_API_URL || PUBLIC_API_BASE_URL ? 'The contact form will include this exact product model.' : 'Prepare your product enquiry in the contact form. Live submission is not configured yet.'}</p>
-          ${officialPage ? `<div class="detail-source-links"><a href="${escapeHtml(officialPage)}" target="_blank" rel="noopener noreferrer">Official product page ↗</a>${datasheet ? `<a href="${escapeHtml(datasheet)}" target="_blank" rel="noopener noreferrer">Manufacturer datasheet ↗</a>` : ''}</div>` : ''}
+          ${studio ? '' : sourceLinks}
         </div>
       </section>
+
+      ${products.length > 1 ? `<nav class="detail-product-nav" aria-label="Browse adjacent products">
+        <a href="product-details.html?model=${encodeURIComponent(previous.model)}"><span>← Previous product</span><strong>${escapeHtml(previous.model)}</strong></a>
+        <a href="product-details.html?model=${encodeURIComponent(next.model)}"><span>Next product →</span><strong>${escapeHtml(next.model)}</strong></a>
+      </nav>` : ''}
 
       <div class="detail-content-grid">
         <section class="detail-panel" aria-labelledby="features-title">
@@ -303,6 +484,7 @@ function renderProduct(item) {
             <p class="eyebrow">Product information</p>
             <h2 id="features-title">Key features</h2>
           </div>
+          ${studio ? `<div class="studio-sources">${overview}${sourceLinks}</div>` : ''}
           ${features.length
             ? `<ul class="detail-feature-list">${features.map((feature) => `<li><span aria-hidden="true">✓</span><span>${escapeHtml(feature)}</span><small>Official source</small></li>`).join('')}</ul>`
             : '<p class="detail-unavailable">Not yet verified. No model-specific features are available in the product record.</p>'}
@@ -357,7 +539,25 @@ function renderProduct(item) {
       </div>
     </article>`;
   bindProductGallery(target);
+  if (studio) bindStudioMotion(target);
   bindProductImageFallbacks(target);
+  const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
+  target.querySelectorAll('.detail-product-nav a').forEach(link => link.addEventListener('click', event => {
+    if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || reduceMotion.matches) return;
+    event.preventDefault();
+    const page = target.querySelector('.product-detail-page');
+    if (page.classList.contains('is-leaving')) return;
+    page.style.setProperty('--travel', link === target.querySelector('.detail-product-nav a') ? '1' : '-1');
+    page.classList.add('is-leaving');
+    setTimeout(() => location.assign(link.href), 180);
+  }));
+  addEventListener('pageshow', () => target.querySelector('.product-detail-page')?.classList.remove('is-leaving'));
+  const modelAsset = productModels[item.model];
+  if (modelAsset) {
+    import('./detail-model-viewer.js').then(({ mountProductModel }) => {
+      mountProductModel(target.querySelector('[data-model-viewer]'), modelAsset);
+    }).catch(() => { /* The product photographs remain available. */ });
+  }
 
 }
 

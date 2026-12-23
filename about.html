@@ -4,66 +4,46 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="description" content="Learn about VisionTech Solutions™, our CCTV products and services, customer-focused approach, mission and values.">
-    <meta name="theme-color" content="#155EEF">
+    <meta name="theme-color" content="#071321">
     <title>About VisionTech Solutions™ | CCTV & Security Solutions</title>
     <link rel="icon" type="image/png" sizes="32x32" href="assets/images/logo/favicon-32x32.png">
     <link rel="icon" type="image/png" sizes="16x16" href="assets/images/logo/favicon-16x16.png">
     <link rel="apple-touch-icon" sizes="180x180" href="assets/images/logo/apple-touch-icon.png">
-    <script src="js/theme-bootstrap.js"></script>
     <link rel="stylesheet" href="css/main.css">
     <link rel="stylesheet" href="css/components.css">
-    <link rel="stylesheet" href="css/about.css">
-    <link rel="stylesheet" href="css/animations.css">
     <link rel="stylesheet" href="css/responsive.css">
-    <link rel="stylesheet" href="css/glass-redesign.css">
+    <link rel="stylesheet" href="css/vision-system.css">
     <script type="module" src="js/app.js"></script>
+    <link rel="stylesheet" href="css/animations.css">
+    <link rel="stylesheet" href="css/public-studio.css">
+    <script type="module" src="js/features/public-studio.js"></script>
+    <link rel="stylesheet" href="css/midnight.css">
   </head>
   <body data-page="about" data-root=".">
     <a class="skip-link" href="#main-content">Skip to content</a>
     <header id="site-header"></header>
 
     <main id="main-content" class="site-main" tabindex="-1">
-      <section class="about-hero" aria-labelledby="about-title">
-        <div class="container about-hero-grid">
-          <div class="about-hero-copy" data-reveal>
-            <p class="eyebrow">SMART SECURITY. TRUSTED SOLUTIONS.</p>
-            <h1 id="about-title">About VisionTech Solutions™</h1>
-            <p class="about-hero-lead">CCTV products and support, shaped around the places and systems customers want to protect.</p>
-            <p class="about-hero-intro" id="about-introduction"></p>
-            <div class="about-hero-actions">
-              <a class="button button-primary" href="products.html">Explore CCTV products <span aria-hidden="true">→</span></a>
-              <a class="button button-secondary" href="contact.html">Discuss your requirements</a>
-            </div>
-          </div>
-          <div class="about-brand-panel" data-reveal>
-            <div class="about-brand-glow" aria-hidden="true"></div>
-            <img class="about-brand-logo" src="assets/images/logo/visiontech-vt-logo.png" alt="VisionTech Solutions™ logo">
-            <span class="about-panel-rule" aria-hidden="true"></span>
-            <p>SMART SECURITY.<br><strong>TRUSTED SOLUTIONS.</strong></p>
-            <span class="about-panel-label">CCTV · INSTALLATION · SUPPORT</span>
+      <section class="field-hero" aria-labelledby="about-title">
+        <picture data-depth><source media="(max-width:720px)" srcset="assets/images/hero/blue-hour-small.webp">
+          <img src="assets/images/hero/blue-hour.webp" alt="" width="1672" height="941" fetchpriority="high">
+        </picture>
+        <div class="container">
+          <p class="eyebrow">About us</p>
+          <h1 id="about-title">VisionTech<br><span>Solutions™</span></h1>
+          <p>We supply, install and service multi-brand CCTV systems for homes, shops, offices and commercial sites.</p>
+          <div class="action-row">
+            <a class="button button-primary" href="contact.html">Plan your system ↗</a>
+            <a class="button button-secondary" href="products.html">View products</a>
           </div>
         </div>
       </section>
-
-      <section class="section about-who-section" aria-labelledby="about-who-title">
-        <div class="container about-who-layout">
-          <div class="section-heading" data-reveal>
-            <p class="eyebrow">Who we are</p>
-            <h2 id="about-who-title">Focused on practical CCTV solutions.</h2>
-          </div>
-          <div class="about-copy-block" data-reveal>
-            <p>VisionTech Solutions™ focuses on CCTV camera sales, installation, servicing and maintenance for residential and commercial requirements.</p>
-            <p>We help customers consider security equipment and service options in the context of the property, existing system and areas they want to monitor. Product suitability, service scope and availability are discussed before work is confirmed.</p>
-          </div>
-        </div>
-      </section>
-
       <section class="section about-areas-section" aria-labelledby="about-areas-title">
         <div class="container">
           <div class="section-heading about-section-heading" data-reveal>
             <p class="eyebrow">What we do</p>
-            <h2 id="about-areas-title">Support across the CCTV system lifecycle.</h2>
-            <p>Explore the areas VisionTech can discuss with you. Scope and availability are confirmed for each requirement.</p>
+            <h2 id="about-areas-title">From the first camera to ongoing care.</h2>
+            <p>Start with a new system or get help with equipment you already own.</p>
           </div>
           <div id="about-business-areas" class="about-area-grid"></div>
         </div>
@@ -74,7 +54,8 @@
           <div class="section-heading about-approach-intro" data-reveal>
             <p class="eyebrow">Our approach</p>
             <h2 id="about-approach-title">Start with what matters at your site.</h2>
-            <p>Each conversation can begin with the property, the existing system and the outcome the customer is looking for.</p>
+            <p>Tell us which areas you want to see, how you use the space and what equipment you already have.</p>
+            <img class="approach-photo" loading="lazy" src="assets/images/services/installation-small.webp" width="800" height="533" alt="Installation example showing camera placement at a building entrance">
             <a class="text-link" href="services.html">Explore our services <span aria-hidden="true">→</span></a>
           </div>
           <ol id="about-approach-steps" class="about-approach-list"></ol>
@@ -102,7 +83,7 @@
         <div class="container">
           <div class="section-heading about-section-heading" data-reveal>
             <p class="eyebrow">Our core values</p>
-            <h2 id="about-values-title">Principles behind every conversation.</h2>
+            <h2 id="about-values-title">How we work.</h2>
           </div>
           <div id="about-core-values" class="about-value-grid"></div>
         </div>
@@ -112,7 +93,7 @@
         <div class="container about-reasons-layout">
           <div class="section-heading" data-reveal>
             <p class="eyebrow">Why consider VisionTech?</p>
-            <h2 id="about-reasons-title">Clear guidance for CCTV requirements.</h2>
+            <h2 id="about-reasons-title">What to expect.</h2>
             <p>Choose a conversation that starts with your site, system and priorities.</p>
           </div>
           <div id="about-reasons" class="about-reason-list"></div>
@@ -123,7 +104,7 @@
         <div class="container about-cta-panel" data-reveal>
           <div>
             <p class="eyebrow">Take the next step</p>
-            <h2 id="about-cta-title">Let’s discuss your CCTV requirements.</h2>
+            <h2 id="about-cta-title">Let’s talk about your site.</h2>
             <p>Explore the product catalogue or use the contact page to share what you need. Service scope and availability are subject to confirmation.</p>
           </div>
           <div class="about-cta-actions">

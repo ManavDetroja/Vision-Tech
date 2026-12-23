@@ -8,31 +8,50 @@
     <link rel="icon" type="image/png" sizes="32x32" href="assets/images/logo/favicon-32x32.png">
     <link rel="icon" type="image/png" sizes="16x16" href="assets/images/logo/favicon-16x16.png">
     <link rel="apple-touch-icon" sizes="180x180" href="assets/images/logo/apple-touch-icon.png">
-    <script src="js/theme-bootstrap.js"></script>
     <link rel="stylesheet" href="css/main.css">
     <link rel="stylesheet" href="css/components.css">
     <link rel="stylesheet" href="css/responsive.css">
     <link rel="stylesheet" href="css/catalogue.css">
-    <link rel="stylesheet" href="css/glass-redesign.css">
+    <link rel="stylesheet" href="css/vision-system.css">
     <script type="module" src="js/app.js"></script>
     <script type="module" src="js/features/catalogue.js"></script>
+    <link rel="stylesheet" href="css/animations.css">
+    <link rel="stylesheet" href="css/public-studio.css">
+    <link rel="stylesheet" href="css/catalogue-experience.css">
+    <script type="module" src="js/features/public-studio.js"></script>
+    <link rel="stylesheet" href="css/midnight.css">
   </head>
-  <body data-page="products" data-root=".">
+  <body data-page="products" data-root="." class="catalogue-page">
     <a class="skip-link" href="#main-content">Skip to content</a>
     <header id="site-header"></header>
 
     <main id="main-content" class="site-main" tabindex="-1">
-      <section class="catalogue-section" aria-labelledby="products-title">
-        <div class="container">
-          <div class="catalogue-heading">
-            <p class="eyebrow">Product catalogue</p>
-            <h1 id="products-title">Explore Our CCTV &amp; Security Products</h1>
-            <p>Discover security cameras, recording systems and networking products designed for different surveillance requirements.</p>
-            <p class="catalogue-total"><strong id="total-products">—</strong> current models</p>
+      <section class="catalogue-hero" aria-labelledby="products-title">
+        <div class="catalogue-shell catalogue-hero-inner">
+          <div class="catalogue-hero-copy">
+            <p class="catalogue-kicker">Product catalogue <span><strong id="total-products">—</strong> models</span></p>
+            <h1 id="products-title">Security equipment</h1>
+            <p>CCTV cameras, recorders and accessories for your surveillance system.</p>
           </div>
-          <div id="catalogue-controls"></div>
+        </div>
+      </section>
+      <section class="catalogue-section" aria-label="Browse equipment">
+        <div class="catalogue-shell">
+          <nav class="catalogue-categories" id="catalogue-categories" aria-label="Equipment categories"></nav>
+          <div class="catalogue-tools">
+            <div class="search-field">
+              <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="7.5"/><path d="m16 16 5 5"/></svg>
+              <input id="product-search" type="search" aria-label="Search equipment by name or model" placeholder="Search name or model">
+            </div>
+            <button class="mobile-filter-toggle" type="button" aria-expanded="false" aria-controls="catalogue-controls">
+              <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 7h4m5 0h9M3 17h9m5 0h4"/><circle cx="9.5" cy="7" r="2.5"/><circle cx="14.5" cy="17" r="2.5"/></svg>
+              Filters
+            </button>
+            <div id="catalogue-controls" data-collapsed="true"></div>
+          </div>
           <p id="result-count" class="result-count" aria-live="polite">Loading published products…</p>
-          <div id="product-grid" class="product-grid" aria-live="polite"></div>
+          <div id="product-grid" class="product-grid"></div>
+          <div id="showroom-empty" class="empty-state" hidden></div>
         </div>
       </section>
     </main>

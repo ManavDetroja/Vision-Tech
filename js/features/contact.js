@@ -69,7 +69,7 @@ function renderPublicContactDetails(root, published = null) {
 
   target.innerHTML = entries.length
     ? entries.join('')
-    : '<p class="contact-details-unpublished">Business contact details are not published on this page. Use the enquiry form below; submission availability depends on the configured service.</p>';
+    : '';
 }
 
 function getField(name, root = document) {
@@ -99,7 +99,7 @@ function updateServiceRequirement(root) {
   }
   if (help) {
     help.textContent = isServiceType
-      ? 'Briefly describe the service or system issue. This field is required for the selected service enquiry.'
+      ? 'Tell us which service you need or what went wrong.'
       : 'Share the service or system issue you want to discuss.';
   }
 }
@@ -267,7 +267,7 @@ function bindForm(root, { apiUrl, fetcher }) {
     }
     if (!validateForm(root)) {
       form.querySelector('[aria-invalid="true"]')?.focus();
-      status.textContent = 'Please review the fields marked below.';
+      status.textContent = 'Please check the highlighted fields.';
       status.classList.add('is-error');
       return;
     }
@@ -331,10 +331,11 @@ function bindForm(root, { apiUrl, fetcher }) {
       }
 
       form.reset();
+      for (const [,selector] of fields) form.querySelector(selector)?.removeAttribute('aria-invalid');
       prefillFromUrl(root);
       retryKey = '';
       retryFingerprint = '';
-      status.textContent = 'Your enquiry was saved. Reference ' + result.enquiryId + '.';
+      status.textContent = 'Enquiry received. Your reference is ' + result.enquiryId + '.';
       status.className = 'contact-form-status is-success';
     } catch {
       showAvailability(false);

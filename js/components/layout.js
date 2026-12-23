@@ -12,7 +12,7 @@ function createSitePath(root, fileName) {
 
 function createBrandMarkup(root) {
   const homePath = createSitePath(root, 'index.html');
-  const logoPath = createSitePath(root, 'assets/images/logo/visiontech-vt-logo.png');
+  const logoPath = createSitePath(root, 'assets/images/logo/visiontech-vt-small.webp');
 
   return `
     <a class="wordmark" href="${homePath}" aria-label="VisionTech Solutions home">
@@ -65,16 +65,14 @@ export function renderNavbar(target, { root = '.', page } = {}) {
         aria-controls="primary-menu"
       >
         <span class="visually-hidden">Toggle menu</span>
-        ☰
+        <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 8h16M4 16h16"/></svg>
       </button>
 
-      <button class="theme-toggle" type="button" data-theme-toggle aria-pressed="false" aria-label="Switch to dark theme" title="Switch to dark theme">
-        <span aria-hidden="true" data-theme-icon>☾</span>
-      </button>
 
       <ul class="nav-links" id="primary-menu">
         ${createNavigationLinks(root, page)}
       </ul>
+      <a class="nav-enquiry" href="${createSitePath(root, 'contact.html')}"><span class="wide-label">Make an </span>Enquiry <span aria-hidden="true">↗</span></a>
     </nav>`;
 
   const toggleButton = target.querySelector('.nav-toggle');
@@ -85,6 +83,12 @@ export function renderNavbar(target, { root = '.', page } = {}) {
     toggleButton.setAttribute('aria-expanded', String(isOpen));
   });
 
+  document.addEventListener('click', event => {
+    if (!target.contains(event.target)) closeMobileMenu(menu, toggleButton);
+  });
+  target.addEventListener('focusout', event => {
+    if (!target.contains(event.relatedTarget)) closeMobileMenu(menu, toggleButton);
+  });
   menu.addEventListener('click', (event) => {
     if (event.target.closest('a')) {
       closeMobileMenu(menu, toggleButton);
@@ -111,7 +115,7 @@ export function renderFooter(target, { root = '.' } = {}) {
     <div class="container footer-grid">
       <div class="footer-brand">
         ${createBrandMarkup(root)}
-        <p>SMART SECURITY. TRUSTED SOLUTIONS.</p>
+        <p>Multi-brand CCTV sales, installation and technical support.</p>
       </div>
 
       <nav aria-label="Footer navigation">

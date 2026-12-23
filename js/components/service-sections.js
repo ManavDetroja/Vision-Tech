@@ -48,7 +48,7 @@ export function renderServiceDetail(service, categories, products) {
     <article class="service-detail-card" id="${escapeHtml(service.id)}" aria-labelledby="${escapeHtml(service.id)}-title">
       <div class="service-detail-index" aria-hidden="true">${escapeHtml(service.number)}</div>
       <div class="service-detail-content">
-        <p class="eyebrow">CCTV service</p>
+        <p class="eyebrow">Service overview</p>
         <h3 id="${escapeHtml(service.id)}-title">${escapeHtml(service.title)}</h3>
         <p class="service-detail-description">${escapeHtml(service.description)}</p>
         <h4>Service topics</h4>
@@ -63,6 +63,7 @@ export function renderServiceDetail(service, categories, products) {
           <div class="service-model-link-list">${modelLinks}</div>
         </details>
         <a class="button button-secondary service-enquiry-link" href="${serviceEnquiryUrl(service)}">Enquire about this service</a>
+        <a href="#service-overview" class="return-services">↑ All services</a>
       </div>
     </article>`;
 }
